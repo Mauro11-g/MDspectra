@@ -613,6 +613,114 @@ function inferDriveVideoContentType(headers) {
   return 'video/mp4';
 }
 
+// Almacenamiento de salas en memoria
+const rooms = {};
+
+// Ruta de streaming autenticado por sala (OAuth Bearer del anfitrión o GOOGLE_DRIVE_API_KEY) con soporte Range
+app.get('/api/drive-stream/:roomId/:fileId', (req, res) => {
+  const { roomId, fileId } = req.params;
+  if (!fileId || !/^[a-zA-Z0-9_-]+$/.test(fileId)) {
+    return res.status(400).send('ID de archivo no válido.');
+  }
+
+  const token = rooms[roomId]?.driveAccessToken;
+  const apiKey = process.env.GOOGLE_DRIVE_API_KEY;
+
+  if (!token && !apiKey) {
+    return res.status(401).send('No hay token de Google Drive ni clave de API configurada.');
+  }
+
+  const initialUrl = token
+    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(apiKey)}`;
+
+  let activeUpstreamReq = null;
+  let clientClosed = false;
+
+  req.on('close', () => {
+    clientClosed = true;
+    if (activeUpstreamReq) {
+      activeUpstreamReq.destroy();
+    }
+  });
+
+  function pipeDriveApiStream(targetUrl, redirectCount = 0) {
+    if (clientClosed || res.headersSent) return;
+    if (redirectCount > 5) {
+      return res.status(502).send('Demasiadas redirecciones en Google Drive API.');
+    }
+
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(targetUrl);
+    } catch (err) {
+      return res.status(400).send('URL de Google Drive API no válida.');
+    }
+
+    const headers = {
+      'Accept': '*/*'
+    };
+
+    if (token && (parsedUrl.hostname === 'www.googleapis.com' || parsedUrl.hostname.endsWith('.googleapis.com'))) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    if (req.headers.range) {
+      headers['Range'] = req.headers.range;
+    }
+
+    const client = parsedUrl.protocol === 'http:' ? http : https;
+    const request = client.get(targetUrl, { headers }, (upstreamRes) => {
+      if (clientClosed) {
+        upstreamRes.resume();
+        return;
+      }
+
+      if ([301, 302, 303, 307, 308].includes(upstreamRes.statusCode) && upstreamRes.headers.location) {
+        upstreamRes.resume();
+        let nextUrl;
+        try {
+          nextUrl = new URL(upstreamRes.headers.location, targetUrl).toString();
+        } catch (err) {
+          return res.status(502).send('Redirección inválida desde Google Drive API.');
+        }
+        return pipeDriveApiStream(nextUrl, redirectCount + 1);
+      }
+
+      if (upstreamRes.statusCode >= 400) {
+        upstreamRes.resume();
+        return res.status(upstreamRes.statusCode).send('No se pudo transmitir el archivo de Google Drive.');
+      }
+
+      const status = upstreamRes.statusCode === 206 ? 206 : 200;
+      res.status(status);
+      res.setHeader('Content-Type', inferDriveVideoContentType(upstreamRes.headers));
+      res.setHeader('Accept-Ranges', 'bytes');
+
+      if (upstreamRes.headers['content-length']) {
+        res.setHeader('Content-Length', upstreamRes.headers['content-length']);
+      }
+      if (upstreamRes.headers['content-range']) {
+        res.setHeader('Content-Range', upstreamRes.headers['content-range']);
+      }
+
+      upstreamRes.pipe(res);
+    });
+
+    activeUpstreamReq = request;
+
+    request.on('error', (err) => {
+      if (clientClosed) return;
+      console.error('[Drive Room Stream Error]', err);
+      if (!res.headersSent) {
+        res.status(502).send('Error al transmitir video autenticado de Google Drive.');
+      }
+    });
+  }
+
+  pipeDriveApiStream(initialUrl, 0);
+});
+
 // Ruta de streaming con soporte Range, cookies, hasta 6 redirecciones HTTP/HTTPS, fallback /uc y confirmación HTML para Google Drive
 app.get('/api/drive-stream/:fileId', (req, res) => {
   const { fileId } = req.params;
@@ -770,9 +878,6 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
   fetchStream(primaryUrl, 0, false);
 });
 
-// Almacenamiento de salas en memoria
-const rooms = {};
-
 // Función auxiliar para emitir la lista de salas públicas
 function broadcastRoomsList() {
   const roomList = Object.keys(rooms).map(id => {
@@ -810,7 +915,7 @@ io.on('connection', (socket) => {
         videoSource: null,
         videoTitle: null,
         videoThumbnail: null,
-        accessToken: null,
+        driveAccessToken: null,
         sourceType: 'none',
         currentTime: 0,
         isPlaying: false,
@@ -857,18 +962,18 @@ io.on('connection', (socket) => {
       currentCalculatedTime += elapsed;
     }
 
-    // Enviar estado de la sala al usuario que entra o solicita resincronización
+    // Enviar estado de la sala al usuario que entra o solicita resincronización (sin exponer driveAccessToken)
+    const publicQueue = (room.queue || []).map(({ driveAccessToken, accessToken, ...rest }) => rest);
     socket.emit('sync-state', {
       roomId: room.id,
       roomName: room.name,
       videoSource: room.videoSource,
       videoTitle: room.videoTitle || null,
       videoThumbnail: room.videoThumbnail || null,
-      accessToken: room.accessToken || null,
       sourceType: room.sourceType,
       currentTime: currentCalculatedTime,
       isPlaying: room.isPlaying,
-      queue: room.queue,
+      queue: publicQueue,
       hostId: room.hostId,
       isHost: socket.id === room.hostId
     });
@@ -905,7 +1010,7 @@ io.on('connection', (socket) => {
     rooms[roomId].videoSource = source;
     rooms[roomId].videoTitle = title || source;
     rooms[roomId].videoThumbnail = thumbnail || null;
-    rooms[roomId].accessToken = (sourceType === 'drive' && typeof accessToken === 'string' && accessToken.trim())
+    rooms[roomId].driveAccessToken = (sourceType === 'drive' && typeof accessToken === 'string' && accessToken.trim())
       ? accessToken.trim()
       : null;
     rooms[roomId].sourceType = sourceType;
@@ -917,8 +1022,7 @@ io.on('connection', (socket) => {
       source,
       sourceType,
       title: rooms[roomId].videoTitle,
-      thumbnail: rooms[roomId].videoThumbnail,
-      accessToken: rooms[roomId].accessToken
+      thumbnail: rooms[roomId].videoThumbnail
     });
     broadcastRoomsList();
   });
@@ -935,20 +1039,21 @@ io.on('connection', (socket) => {
       sourceType,
       title: title || source,
       thumbnail: thumbnail || null,
-      accessToken: (sourceType === 'drive' && typeof accessToken === 'string' && accessToken.trim())
+      driveAccessToken: (sourceType === 'drive' && typeof accessToken === 'string' && accessToken.trim())
         ? accessToken.trim()
         : null
     };
     rooms[roomId].queue.push(item);
 
-    io.to(roomId).emit('queue-updated', rooms[roomId].queue);
+    const publicQueue = rooms[roomId].queue.map(({ driveAccessToken, accessToken: _tok, ...rest }) => rest);
+    io.to(roomId).emit('queue-updated', publicQueue);
     io.to(roomId).emit('chat-message', {
       user: 'Sistema',
       text: `${socket.data?.username || 'Un usuario'} agregó a la cola: "${item.title}"`
     });
   });
 
-  socket.on('play-next-in-queue', () => {
+  socket.on('play-next-in-queue', (payload = {}) => {
     const roomId = socket.data ? socket.data.roomId : null;
     if (!roomId || !rooms[roomId] || !rooms[roomId].queue || rooms[roomId].queue.length === 0) return;
 
@@ -959,10 +1064,16 @@ io.on('connection', (socket) => {
     }
 
     const nextVideo = rooms[roomId].queue.shift();
+    const resolvedDriveToken = nextVideo.driveAccessToken
+      || nextVideo.accessToken
+      || (payload && typeof payload.accessToken === 'string' ? payload.accessToken.trim() : null);
+
     rooms[roomId].videoSource = nextVideo.source;
     rooms[roomId].videoTitle = nextVideo.title || nextVideo.source;
     rooms[roomId].videoThumbnail = nextVideo.thumbnail || null;
-    rooms[roomId].accessToken = nextVideo.accessToken || null;
+    rooms[roomId].driveAccessToken = (nextVideo.sourceType === 'drive' && resolvedDriveToken)
+      ? resolvedDriveToken
+      : null;
     rooms[roomId].sourceType = nextVideo.sourceType;
     rooms[roomId].currentTime = 0;
     rooms[roomId].isPlaying = true;
@@ -972,10 +1083,10 @@ io.on('connection', (socket) => {
       source: nextVideo.source,
       sourceType: nextVideo.sourceType,
       title: rooms[roomId].videoTitle,
-      thumbnail: rooms[roomId].videoThumbnail,
-      accessToken: rooms[roomId].accessToken
+      thumbnail: rooms[roomId].videoThumbnail
     });
-    io.to(roomId).emit('queue-updated', rooms[roomId].queue);
+    const publicQueue = rooms[roomId].queue.map(({ driveAccessToken, accessToken: _tok, ...rest }) => rest);
+    io.to(roomId).emit('queue-updated', publicQueue);
     broadcastRoomsList();
   });
 

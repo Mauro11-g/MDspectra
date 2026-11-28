@@ -2541,17 +2541,29 @@
             }
             const fileId = doc.id;
             const fileName = doc.name || 'Video de Google Drive';
+            const fileUrl = `https://drive.google.com/file/d/${fileId}/view`;
             const thumbnail = (Array.isArray(doc.thumbnails) && doc.thumbnails[0]?.url)
               ? doc.thumbnails[0].url
               : `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w480`;
 
-            createRoomWithInitialMedia({
-              source: `https://drive.google.com/file/d/${fileId}/view`,
-              sourceType: 'drive',
-              title: fileName,
-              thumbnail,
-              accessToken
-            });
+            if (currentRoomId && socket && isHost) {
+              showActiveControlsMode();
+              socket.emit('change-source', {
+                source: fileUrl,
+                sourceType: 'drive',
+                title: fileName,
+                thumbnail,
+                accessToken
+              });
+            } else {
+              createRoomWithInitialMedia({
+                source: fileUrl,
+                sourceType: 'drive',
+                title: fileName,
+                thumbnail,
+                accessToken
+              });
+            }
           } else if (data.action === google.picker.Action.CANCEL) {
             openCreateRoomModal(2);
             setDriveStatus('');
@@ -2837,7 +2849,7 @@
           } else if (state.videoSource && state.sourceType !== 'none') {
             showActiveControlsMode();
             // Autoplay automático al entrar a una sala en curso en el segundo exacto
-            processAndLoadSource(state.videoSource, state.sourceType, state.currentTime || 0, !!state.isPlaying, state.accessToken || null);
+            processAndLoadSource(state.videoSource, state.sourceType, state.currentTime || 0, !!state.isPlaying);
           }
           updateQueueUI(state.queue || []);
         });
@@ -2897,14 +2909,14 @@
         });
 
         socket.off('source-changed');
-        socket.on('source-changed', ({ source, sourceType, accessToken }) => {
+        socket.on('source-changed', ({ source, sourceType }) => {
           showActiveControlsMode();
           // Si soy quien seleccionó el archivo local, mantener reproduciendo currentLocalBlobUrl con controles propios
           if (sourceType === 'local' && currentLocalBlobUrl) {
             showControls();
             return;
           }
-          processAndLoadSource(source, sourceType, 0, true, accessToken || null);
+          processAndLoadSource(source, sourceType, 0, true);
         });
 
         socket.off('queue-updated');
@@ -4133,7 +4145,7 @@
           }
         });
       }
-      // 3. GOOGLE DRIVE (Streaming nativo con /api/drive-stream/:fileId y fallback automático a iframe preview)
+      // 3. GOOGLE DRIVE (Streaming nativo autenticado por sala /api/drive-stream/:roomId/:fileId y fallback a iframe preview con aviso)
       else if (type === 'drive') {
         const driveId = extractDriveId(src);
 
@@ -4143,17 +4155,25 @@
           return;
         }
 
-        function fallbackToDriveIframe() {
+        function fallbackToDriveIframe(targetDriveId) {
           console.warn('[Google Drive] Fallback al iframe de preview');
           destroyCurrentPlayers();
           activeType = 'drive';
 
+          const fallbackMessage = "Este archivo de Drive es privado o su sesión expiró. Compártelo como 'Cualquier persona con el enlace' o vuelve a seleccionarlo desde Drive.";
+
+          const notice = document.createElement('div');
+          notice.className = 'drive-notice';
+          notice.style.cssText = 'white-space:normal;text-align:center;max-width:min(92%,540px);padding:10px 16px;line-height:1.4;color:#f3f4f6;background:rgba(15,15,24,0.9);border:1px solid rgba(239,68,68,0.48);pointer-events:none;';
+          notice.textContent = fallbackMessage;
+          playerContainer.insertBefore(notice, controlsBar);
+
           const iframe = document.createElement('iframe');
           iframe.id = 'drive-player';
-          iframe.src = `https://drive.google.com/file/d/${driveId}/preview`;
+          iframe.src = `https://drive.google.com/file/d/${encodeURIComponent(targetDriveId)}/preview`;
           iframe.allow = 'autoplay; encrypted-media; fullscreen';
           iframe.style.cssText = 'width:100%;height:100%;border:none;';
-          playerContainer.insertBefore(iframe, controlsBar);
+          playerContainer.insertBefore(iframe, notice);
 
           if (controlsBar) {
             controlsBar.style.display = 'none';
@@ -4163,7 +4183,7 @@
           if (clickShield) {
             clickShield.style.display = 'none';
           }
-          showDiscreetToast('Reproduciendo mediante visor embebido de Google Drive.');
+          showDiscreetToast(fallbackMessage);
         }
 
         // Mantener #custom-controls visible mientras carga el stream nativo de Google Drive
@@ -4183,11 +4203,9 @@
         video.preload = 'auto';
         video.setAttribute('playsinline', '');
         video.setAttribute('webkit-playsinline', '');
-        if (accessToken) {
-          video.src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media&access_token=${encodeURIComponent(accessToken)}`;
-        } else {
-          video.src = `/api/drive-stream/${driveId}`;
-        }
+        video.src = currentRoomId
+          ? `/api/drive-stream/${encodeURIComponent(currentRoomId)}/${encodeURIComponent(driveId)}`
+          : `/api/drive-stream/${encodeURIComponent(driveId)}`;
 
         if (initialTime > 0) {
           const applyInitialTime = () => {
@@ -4202,7 +4220,7 @@
         video.addEventListener('error', () => {
           if (!hasFallenBack && video.isConnected && activeType === 'drive') {
             hasFallenBack = true;
-            fallbackToDriveIframe();
+            fallbackToDriveIframe(driveId);
           }
         });
 
