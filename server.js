@@ -46,6 +46,8 @@ function extractDriveId(url) {
   if (match1 && match1[1]) return match1[1];
   const match2 = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
   if (match2 && match2[1]) return match2[1];
+  const match3 = clean.match(/\/drive\/v3\/files\/([a-zA-Z0-9_-]+)/);
+  if (match3 && match3[1]) return match3[1];
   return null;
 }
 
@@ -54,7 +56,7 @@ function detectSourceType(url) {
   const clean = url.trim();
   if (clean.includes('youtube.com') || clean.includes('youtu.be') || extractYouTubeId(clean)) return 'youtube';
   if (clean.includes('vimeo.com') && !clean.includes('vimeos.net')) return 'vimeo';
-  if (clean.includes('drive.google.com') || extractDriveId(clean)) return 'drive';
+  if (clean.includes('drive.google.com') || clean.includes('googleapis.com/drive/') || extractDriveId(clean)) return 'drive';
   if (clean.includes('embed') || clean.includes('vimeos.net')) return 'embed';
   if (clean.match(/\.(mp3|wav|ogg)$/i)) return 'audio';
   return 'html5';
@@ -92,7 +94,7 @@ function getCleanFilenameTitle(rawUrl, sourceType) {
   return sourceType === 'embed' ? 'Reproductor Web Embebido' : rawUrl;
 }
 
-function fetchUrlText(targetUrl, timeoutMs = 4500, maxBytes = 262144, redirectCount = 0) {
+function fetchUrlText(targetUrl, timeoutMs = 4500, maxBytes = 262144, redirectCount = 0, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     if (redirectCount > 5) {
       return reject(new Error('Demasiadas redirecciones'));
@@ -110,8 +112,10 @@ function fetchUrlText(targetUrl, timeoutMs = 4500, maxBytes = 262144, redirectCo
       targetUrl,
       {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'application/json, text/html;q=0.9, */*;q=0.8'
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept': 'application/json, text/html;q=0.9, */*;q=0.8',
+          'Accept-Encoding': 'identity',
+          ...extraHeaders
         },
         timeout: timeoutMs
       },
@@ -122,7 +126,7 @@ function fetchUrlText(targetUrl, timeoutMs = 4500, maxBytes = 262144, redirectCo
           if (nextUrl.startsWith('/')) {
             nextUrl = `${parsed.protocol}//${parsed.host}${nextUrl}`;
           }
-          return fetchUrlText(nextUrl, timeoutMs, maxBytes, redirectCount + 1).then(resolve).catch(reject);
+          return fetchUrlText(nextUrl, timeoutMs, maxBytes, redirectCount + 1, extraHeaders).then(resolve).catch(reject);
         }
 
         if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -132,6 +136,12 @@ function fetchUrlText(targetUrl, timeoutMs = 4500, maxBytes = 262144, redirectCo
 
         const chunks = [];
         let total = 0;
+        let resolved = false;
+        const finish = () => {
+          if (resolved) return;
+          resolved = true;
+          resolve(Buffer.concat(chunks).toString('utf8'));
+        };
         res.on('data', (chunk) => {
           total += chunk.length;
           if (total <= maxBytes) {
@@ -142,9 +152,11 @@ function fetchUrlText(targetUrl, timeoutMs = 4500, maxBytes = 262144, redirectCo
             res.destroy();
           }
         });
-        res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-        res.on('close', () => resolve(Buffer.concat(chunks).toString('utf8')));
-        res.on('error', reject);
+        res.on('end', finish);
+        res.on('close', finish);
+        res.on('error', (err) => {
+          if (!resolved) reject(err);
+        });
       }
     );
 
@@ -154,6 +166,222 @@ function fetchUrlText(targetUrl, timeoutMs = 4500, maxBytes = 262144, redirectCo
     req.on('error', reject);
   });
 }
+
+// Utilidades de extracción para búsqueda integrada de YouTube (sin API key ni login)
+function extractJsonObjectFromMarker(html, markers) {
+  if (!html) return null;
+  for (const marker of markers) {
+    const idx = html.indexOf(marker);
+    if (idx === -1) continue;
+    const startBrace = html.indexOf('{', idx + marker.length);
+    if (startBrace === -1) continue;
+
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = startBrace; i < html.length; i++) {
+      const ch = html[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        depth += 1;
+      } else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          const rawJson = html.slice(startBrace, i + 1);
+          try {
+            return JSON.parse(rawJson);
+          } catch (err) {
+            console.warn('[YouTube Search JSON Parse]', err.message);
+            return null;
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function getYouTubeText(field) {
+  if (!field) return '';
+  if (typeof field === 'string') return field.trim();
+  if (typeof field.simpleText === 'string') return field.simpleText.trim();
+  if (Array.isArray(field.runs)) {
+    return field.runs.map(r => (r && typeof r.text === 'string' ? r.text : '')).join('').trim();
+  }
+  return '';
+}
+
+function collectYouTubeVideoRenderers(node, results, seenIds, limit = 8) {
+  if (!node || typeof node !== 'object' || results.length >= limit) return;
+
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      if (results.length >= limit) break;
+      collectYouTubeVideoRenderers(item, results, seenIds, limit);
+    }
+    return;
+  }
+
+  if (node.videoRenderer && typeof node.videoRenderer === 'object') {
+    const vr = node.videoRenderer;
+    const videoId = typeof vr.videoId === 'string' ? vr.videoId.trim() : '';
+    if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId) && !seenIds.has(videoId)) {
+      seenIds.add(videoId);
+      const title = getYouTubeText(vr.title) || 'Video de YouTube';
+      const channel = getYouTubeText(vr.ownerText)
+        || getYouTubeText(vr.longBylineText)
+        || getYouTubeText(vr.shortBylineText)
+        || 'YouTube';
+
+      let duration = getYouTubeText(vr.lengthText);
+      if (!duration && Array.isArray(vr.thumbnailOverlays)) {
+        for (const ov of vr.thumbnailOverlays) {
+          const text = getYouTubeText(ov?.thumbnailOverlayTimeStatusRenderer?.text);
+          if (text) {
+            duration = text;
+            break;
+          }
+        }
+      }
+      if (!duration && Array.isArray(vr.badges)) {
+        const isLive = vr.badges.some(b => {
+          const label = b?.metadataBadgeRenderer?.label || '';
+          const style = b?.metadataBadgeRenderer?.style || '';
+          return /live|vivo|directo/i.test(label) || style === 'BADGE_STYLE_TYPE_LIVE_NOW';
+        });
+        if (isLive) duration = 'EN VIVO';
+      }
+
+      let thumbnail = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+      const thumbs = vr.thumbnail?.thumbnails;
+      if (Array.isArray(thumbs) && thumbs.length > 0) {
+        const preferred = thumbs.find(t => t && typeof t.url === 'string' && t.url.startsWith('https://') && t.width >= 300)
+          || thumbs.find(t => t && typeof t.url === 'string' && t.url.startsWith('https://'));
+        if (preferred) {
+          thumbnail = preferred.url;
+        }
+      }
+
+      results.push({
+        videoId,
+        title,
+        thumbnail,
+        channel,
+        duration: duration || ''
+      });
+    }
+    return;
+  }
+
+  for (const key of Object.keys(node)) {
+    if (results.length >= limit) break;
+    const value = node[key];
+    if (value && typeof value === 'object') {
+      collectYouTubeVideoRenderers(value, results, seenIds, limit);
+    }
+  }
+}
+
+async function fetchYouTubeOembedInfo(videoId) {
+  const oembedUrl = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`;
+  const body = await fetchUrlText(oembedUrl, 4500);
+  const data = JSON.parse(body);
+  return {
+    title: (data && typeof data.title === 'string' && data.title.trim()) ? data.title.trim() : 'Video de YouTube',
+    channel: (data && typeof data.author_name === 'string' && data.author_name.trim()) ? data.author_name.trim() : 'YouTube',
+    thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+  };
+}
+
+// Configuración pública del cliente (Google Identity Services y Google Picker)
+app.get('/api/config', (req, res) => {
+  res.json({
+    googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+    googlePickerApiKey: process.env.GOOGLE_PICKER_API_KEY || ''
+  });
+});
+
+// Buscador integrado de YouTube sin necesidad de iniciar sesión ni API Key
+app.get('/api/youtube-search', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!q) {
+    return res.json([]);
+  }
+
+  const isExplicitYouTubeUrl = /(?:youtube(?:-nocookie)?\.com|youtu\.be)/i.test(q);
+  const isPotentialBareId = /^[a-zA-Z0-9_-]{11}$/.test(q);
+  const candidateId = (isExplicitYouTubeUrl || isPotentialBareId) ? extractYouTubeId(q) : null;
+
+  // Si es una URL o ID de YouTube, resolver metadatos del único video (usando la misma lógica de /api/metadata)
+  if (candidateId) {
+    try {
+      const info = await fetchYouTubeOembedInfo(candidateId);
+      return res.json([{
+        videoId: candidateId,
+        title: info.title,
+        thumbnail: info.thumbnail,
+        channel: info.channel,
+        duration: ''
+      }]);
+    } catch (err) {
+      if (isExplicitYouTubeUrl) {
+        return res.json([{
+          videoId: candidateId,
+          title: 'Video de YouTube',
+          thumbnail: `https://i.ytimg.com/vi/${candidateId}/mqdefault.jpg`,
+          channel: 'YouTube',
+          duration: ''
+        }]);
+      }
+      // Si era una palabra de 11 caracteres (ej. "documentary") y oEmbed falló, continuar con búsqueda normal
+    }
+  }
+
+  try {
+    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+    const html = await fetchUrlText(searchUrl, 10000, 4 * 1024 * 1024, 0, {
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
+      'Cookie': 'CONSENT=YES+cb.20210328-17-p0.en+FX+667'
+    });
+
+    const ytInitialData = extractJsonObjectFromMarker(html, [
+      'var ytInitialData =',
+      'window["ytInitialData"] =',
+      'ytInitialData ='
+    ]);
+
+    if (!ytInitialData) {
+      return res.json([]);
+    }
+
+    const results = [];
+    const seenIds = new Set();
+    const primarySections = ytInitialData?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents;
+    if (primarySections) {
+      collectYouTubeVideoRenderers(primarySections, results, seenIds, 8);
+    }
+    if (results.length === 0) {
+      collectYouTubeVideoRenderers(ytInitialData, results, seenIds, 8);
+    }
+
+    return res.json(results.slice(0, 8));
+  } catch (err) {
+    console.error('[YouTube Search Error]', err.message);
+    return res.status(502).json({ error: 'No se pudo buscar en YouTube en este momento.', results: [] });
+  }
+});
 
 // Endpoint de metadatos (título y portada) para YouTube, Vimeo, Google Drive y enlaces directos
 app.get('/api/metadata', async (req, res) => {
@@ -582,6 +810,7 @@ io.on('connection', (socket) => {
         videoSource: null,
         videoTitle: null,
         videoThumbnail: null,
+        accessToken: null,
         sourceType: 'none',
         currentTime: 0,
         isPlaying: false,
@@ -635,6 +864,7 @@ io.on('connection', (socket) => {
       videoSource: room.videoSource,
       videoTitle: room.videoTitle || null,
       videoThumbnail: room.videoThumbnail || null,
+      accessToken: room.accessToken || null,
       sourceType: room.sourceType,
       currentTime: currentCalculatedTime,
       isPlaying: room.isPlaying,
@@ -662,7 +892,7 @@ io.on('connection', (socket) => {
   });
 
   // 3. Cambiar fuente de video activa (Solo Host)
-  socket.on('change-source', ({ source, sourceType, title, thumbnail }) => {
+  socket.on('change-source', ({ source, sourceType, title, thumbnail, accessToken }) => {
     const roomId = socket.data ? socket.data.roomId : null;
     if (!roomId || !rooms[roomId]) return;
 
@@ -675,6 +905,9 @@ io.on('connection', (socket) => {
     rooms[roomId].videoSource = source;
     rooms[roomId].videoTitle = title || source;
     rooms[roomId].videoThumbnail = thumbnail || null;
+    rooms[roomId].accessToken = (sourceType === 'drive' && typeof accessToken === 'string' && accessToken.trim())
+      ? accessToken.trim()
+      : null;
     rooms[roomId].sourceType = sourceType;
     rooms[roomId].currentTime = 0;
     rooms[roomId].isPlaying = true;
@@ -684,13 +917,14 @@ io.on('connection', (socket) => {
       source,
       sourceType,
       title: rooms[roomId].videoTitle,
-      thumbnail: rooms[roomId].videoThumbnail
+      thumbnail: rooms[roomId].videoThumbnail,
+      accessToken: rooms[roomId].accessToken
     });
     broadcastRoomsList();
   });
 
   // 4. Cola de reproducción (Cualquier usuario puede agregar videos)
-  socket.on('add-to-queue', ({ source, sourceType, title, thumbnail }) => {
+  socket.on('add-to-queue', ({ source, sourceType, title, thumbnail, accessToken }) => {
     const roomId = socket.data ? socket.data.roomId : null;
     if (!roomId || !rooms[roomId]) return;
     if (!source) return;
@@ -700,7 +934,10 @@ io.on('connection', (socket) => {
       source,
       sourceType,
       title: title || source,
-      thumbnail: thumbnail || null
+      thumbnail: thumbnail || null,
+      accessToken: (sourceType === 'drive' && typeof accessToken === 'string' && accessToken.trim())
+        ? accessToken.trim()
+        : null
     };
     rooms[roomId].queue.push(item);
 
@@ -725,6 +962,7 @@ io.on('connection', (socket) => {
     rooms[roomId].videoSource = nextVideo.source;
     rooms[roomId].videoTitle = nextVideo.title || nextVideo.source;
     rooms[roomId].videoThumbnail = nextVideo.thumbnail || null;
+    rooms[roomId].accessToken = nextVideo.accessToken || null;
     rooms[roomId].sourceType = nextVideo.sourceType;
     rooms[roomId].currentTime = 0;
     rooms[roomId].isPlaying = true;
@@ -734,7 +972,8 @@ io.on('connection', (socket) => {
       source: nextVideo.source,
       sourceType: nextVideo.sourceType,
       title: rooms[roomId].videoTitle,
-      thumbnail: rooms[roomId].videoThumbnail
+      thumbnail: rooms[roomId].videoThumbnail,
+      accessToken: rooms[roomId].accessToken
     });
     io.to(roomId).emit('queue-updated', rooms[roomId].queue);
     broadcastRoomsList();

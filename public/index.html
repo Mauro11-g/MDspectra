@@ -16,6 +16,8 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
   <script src="https://player.vimeo.com/api/player.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
 
   <style>
     :root {
@@ -1073,6 +1075,406 @@
       vertical-align: middle;
     }
 
+    /* Utilidad accesible */
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ============================================================
+       ASISTENTE DE CREACIÓN DE SALA EN 2 PASOS (DIALOG NATIVO)
+    ============================================================ */
+    dialog.wizard-dialog {
+      width: min(580px, calc(100vw - 24px));
+      max-width: 580px;
+      max-height: min(88dvh, 740px);
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      background: rgba(16, 16, 24, 0.94);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      color: var(--text);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+      overflow: hidden;
+    }
+    dialog.wizard-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    dialog.wizard-dialog:modal {
+      overscroll-behavior: contain;
+    }
+    dialog.wizard-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .wizard-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .wizard-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .wizard-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.25;
+      margin: 0;
+    }
+    .wizard-step-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.18);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .wizard-close-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 9px;
+      flex-shrink: 0;
+    }
+
+    .wizard-body {
+      padding: 20px 22px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .wizard-body::-webkit-scrollbar { width: 5px; }
+    .wizard-body::-webkit-scrollbar-track { background: transparent; }
+    .wizard-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 4px; }
+
+    .wizard-step {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .wizard-step[hidden],
+    .wizard-subpanel[hidden] {
+      display: none !important;
+    }
+
+    .wizard-field-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .wizard-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .wizard-step-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .wizard-back-btn {
+      padding: 7px 12px;
+      font-size: 0.82rem;
+    }
+    .wizard-room-badge {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--card-border);
+      padding: 5px 11px;
+      border-radius: 999px;
+      max-width: 280px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .wizard-room-badge strong {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Tarjetas interactivas de plataformas */
+    .platform-cards-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .platform-card {
+      width: 100%;
+      text-align: left;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .platform-card:hover,
+    .platform-card:focus-visible {
+      background: rgba(99, 102, 241, 0.12);
+      border-color: rgba(99, 102, 241, 0.5);
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      outline: none;
+    }
+    .platform-card:disabled {
+      opacity: 0.65;
+      cursor: wait;
+      transform: none;
+    }
+    .platform-icon-box {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .platform-icon-yt {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #f87171;
+    }
+    .platform-icon-drive {
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #34d399;
+    }
+    .platform-icon-local {
+      background: rgba(99, 102, 241, 0.18);
+      border: 1px solid rgba(99, 102, 241, 0.38);
+      color: #a5b4fc;
+    }
+    .platform-card-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .platform-card-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .platform-card-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+    .platform-card-chevron {
+      color: var(--text-muted);
+      flex-shrink: 0;
+      transition: transform 0.2s ease, color 0.2s ease;
+    }
+    .platform-card:hover .platform-card-chevron {
+      color: #fff;
+      transform: translateX(3px);
+    }
+
+    /* Sub-paneles del Paso 2 */
+    .wizard-subpanel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .wizard-search-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .wizard-search-bar .url-input {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .wizard-status-msg {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      line-height: 1.4;
+    }
+    .wizard-status-msg.error {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+    .wizard-status-msg.loading {
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.12);
+      border-color: rgba(99, 102, 241, 0.3);
+    }
+
+    /* Cuadrícula de resultados de YouTube */
+    .yt-search-results {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      max-height: 340px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .yt-search-results::-webkit-scrollbar { width: 5px; }
+    .yt-search-results::-webkit-scrollbar-track { background: transparent; }
+    .yt-search-results::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 4px; }
+
+    .yt-result-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 8px;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+    }
+    .yt-result-card:hover,
+    .yt-result-card:focus-visible {
+      background: rgba(99, 102, 241, 0.14);
+      border-color: rgba(99, 102, 241, 0.55);
+      transform: translateY(-2px);
+      outline: none;
+    }
+    .yt-result-thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      overflow: hidden;
+      background: rgba(10, 10, 16, 0.9);
+    }
+    .yt-result-thumb {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .yt-result-duration {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      background: rgba(8, 8, 12, 0.88);
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .yt-result-title {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #fff;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .yt-result-channel {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Dropzone de archivo local en el asistente */
+    .local-file-dropzone {
+      border: 1.5px dashed rgba(99, 102, 241, 0.45);
+      background: rgba(99, 102, 241, 0.08);
+      border-radius: 14px;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .local-file-dropzone:hover {
+      background: rgba(99, 102, 241, 0.16);
+      border-color: var(--primary);
+    }
+    .local-file-dropzone-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .local-file-dropzone-sub {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+    .wizard-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .wizard-divider::before,
+    .wizard-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--card-border);
+    }
+
+    @media (max-width: 540px) {
+      .yt-search-results {
+        grid-template-columns: 1fr;
+      }
+      .wizard-header {
+        padding: 15px 16px;
+      }
+      .wizard-body {
+        padding: 16px;
+      }
+    }
+
   </style>
 </head>
 <body>
@@ -1289,20 +1691,135 @@
     </div>
   </main>
 
-  <!-- MODAL: CREAR SALA -->
-  <div id="create-room-modal" class="modal-overlay">
-    <div class="modal-content glass-panel">
-      <div class="modal-header">
-        <h3>Crear una nueva sala</h3>
-        <button class="close-modal btn btn-secondary" style="padding: 4px 10px;">✕</button>
+  <!-- MODAL: ASISTENTE DE CREACIÓN DE SALA EN 2 PASOS -->
+  <dialog id="create-room-modal" class="wizard-dialog" closedby="any" aria-labelledby="create-modal-title">
+    <div class="wizard-header">
+      <div class="wizard-header-left">
+        <h1 id="create-modal-title" class="wizard-title">Crear una nueva sala</h1>
+        <span id="create-step-badge" class="wizard-step-pill">Paso 1 de 2</span>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 12px;">
-        <label style="font-size: 0.85rem; color: var(--text-muted);">Nombre de la Sala:</label>
-        <input type="text" id="new-room-name" class="url-input" placeholder="Ej. Noche de Pelis con Amigos">
-        <button id="btn-confirm-create" class="btn btn-primary">Crear Sala</button>
-      </div>
+      <button type="button" id="btn-close-create-modal" class="btn btn-secondary wizard-close-btn" aria-label="Cerrar asistente">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
     </div>
-  </div>
+
+    <div class="wizard-body">
+      <!-- PASO 1: NOMBRE DE LA SALA -->
+      <section id="create-step-1" class="wizard-step">
+        <form id="create-step-1-form" style="display: flex; flex-direction: column; gap: 12px;">
+          <label for="new-room-name" class="wizard-field-label">Nombre de la Sala</label>
+          <input type="text" id="new-room-name" class="url-input" placeholder="Ej. Noche de Pelis con Amigos" autocomplete="off" autofocus>
+          <p id="create-room-name-hint" class="wizard-hint">Si lo dejas vacío, se asignará automáticamente tu nombre de usuario.</p>
+          <button type="submit" id="btn-create-next" class="btn btn-primary" style="width: 100%; margin-top: 4px;">
+            <span>Siguiente →</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- PASO 2: SELECTOR VISUAL DE PLATAFORMA -->
+      <section id="create-step-2" class="wizard-step" hidden>
+        <div class="wizard-step-toolbar">
+          <button type="button" id="btn-create-back" class="btn btn-secondary wizard-back-btn">← Volver</button>
+          <span id="wizard-room-name-badge" class="wizard-room-badge"></span>
+        </div>
+
+        <!-- Selector de plataformas -->
+        <div id="wizard-platform-chooser" class="platform-cards-grid">
+          <button type="button" id="btn-platform-youtube" class="platform-card">
+            <div class="platform-icon-box platform-icon-yt" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="4"/>
+                <polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none"/>
+              </svg>
+            </div>
+            <div class="platform-card-text">
+              <span class="platform-card-title">YouTube</span>
+              <span class="platform-card-desc">Busca videos directamente sin iniciar sesión o pega un enlace.</span>
+            </div>
+            <svg class="platform-card-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+
+          <button type="button" id="btn-platform-drive" class="platform-card">
+            <div class="platform-icon-box platform-icon-drive" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="9 3 15 3 22 15 19 20 5 20 2 15 9 3"/>
+                <line x1="2" y1="15" x2="22" y2="15"/>
+                <line x1="9" y1="3" x2="15" y2="15"/>
+              </svg>
+            </div>
+            <div class="platform-card-text">
+              <span class="platform-card-title">Google Drive</span>
+              <span class="platform-card-desc">Inicia sesión con Google y selecciona un video desde tu Drive.</span>
+            </div>
+            <svg class="platform-card-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+
+          <button type="button" id="btn-platform-local" class="platform-card">
+            <div class="platform-icon-box platform-icon-local" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <polygon points="10 12 15 15 10 18 10 12" fill="currentColor" stroke="none"/>
+              </svg>
+            </div>
+            <div class="platform-card-text">
+              <span class="platform-card-title">Archivo Local / Enlace Directo</span>
+              <span class="platform-card-desc">Elige un archivo de tu dispositivo o pega una URL MP4 / Vimeo.</span>
+            </div>
+            <svg class="platform-card-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+
+          <div id="drive-picker-status" class="wizard-status-msg" hidden></div>
+        </div>
+
+        <!-- SUB-PANEL: BUSCADOR INTEGRADO DE YOUTUBE -->
+        <div id="wizard-youtube-panel" class="wizard-subpanel" hidden>
+          <form id="yt-search-form" class="wizard-search-bar">
+            <label for="yt-search-input" class="visually-hidden">Buscar en YouTube o pegar enlace</label>
+            <input type="search" id="yt-search-input" class="url-input" placeholder="Buscar en YouTube o pegar enlace..." autocomplete="off">
+            <button type="submit" id="btn-yt-search" class="btn btn-primary">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              Buscar
+            </button>
+          </form>
+          <div id="yt-search-status" class="wizard-status-msg">Escribe un término de búsqueda o pega un enlace de YouTube y presiona Buscar.</div>
+          <div id="yt-search-results" class="yt-search-results"></div>
+        </div>
+
+        <!-- SUB-PANEL: ARCHIVO LOCAL / ENLACE DIRECTO -->
+        <div id="wizard-local-panel" class="wizard-subpanel" hidden>
+          <label for="wizard-local-file-input" class="local-file-dropzone">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span class="local-file-dropzone-title">Elegir archivo del dispositivo</span>
+            <span class="local-file-dropzone-sub">Video o audio local (transmisión en vivo P2P vía WebRTC)</span>
+            <input type="file" id="wizard-local-file-input" accept="video/*,audio/*" style="display: none;">
+          </label>
+
+          <div class="wizard-divider"><span>o pega un enlace directo</span></div>
+
+          <form id="wizard-direct-url-form" style="display: flex; flex-direction: column; gap: 10px;">
+            <label for="wizard-direct-url-input" class="visually-hidden">Enlace directo MP4, Vimeo o web</label>
+            <input type="text" id="wizard-direct-url-input" class="url-input" placeholder="Pega una URL MP4, Vimeo, audio o enlace directo..." autocomplete="off">
+            <button type="submit" id="btn-wizard-direct-url" class="btn btn-primary" style="width: 100%;">Crear Sala y Reproducir</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </dialog>
 
   <!-- MODAL: UNIRSE A SALA POR CÓDIGO -->
   <div id="join-room-modal" class="modal-overlay">
@@ -1576,25 +2093,593 @@
       }
     });
 
-    // Control de Modales
-    document.getElementById('btn-create-modal').addEventListener('click', () => createModal.style.display = 'flex');
+    // Control de Modales y Asistente de Creación de Sala en 2 Pasos
+    const INITIAL_MEDIA_STORAGE_KEY = 'mdspectra_initial_media';
+    const createStep1El = document.getElementById('create-step-1');
+    const createStep2El = document.getElementById('create-step-2');
+    const createStepBadgeEl = document.getElementById('create-step-badge');
+    const createStep1Form = document.getElementById('create-step-1-form');
+    const newRoomNameInput = document.getElementById('new-room-name');
+    const createRoomNameHint = document.getElementById('create-room-name-hint');
+    const wizardRoomNameBadge = document.getElementById('wizard-room-name-badge');
+    const btnCreateBack = document.getElementById('btn-create-back');
+    const btnCloseCreateModal = document.getElementById('btn-close-create-modal');
+
+    const wizardPlatformChooser = document.getElementById('wizard-platform-chooser');
+    const wizardYouTubePanel = document.getElementById('wizard-youtube-panel');
+    const wizardLocalPanel = document.getElementById('wizard-local-panel');
+    const btnPlatformYouTube = document.getElementById('btn-platform-youtube');
+    const btnPlatformDrive = document.getElementById('btn-platform-drive');
+    const btnPlatformLocal = document.getElementById('btn-platform-local');
+    const drivePickerStatus = document.getElementById('drive-picker-status');
+
+    const ytSearchForm = document.getElementById('yt-search-form');
+    const ytSearchInput = document.getElementById('yt-search-input');
+    const btnYtSearch = document.getElementById('btn-yt-search');
+    const ytSearchStatus = document.getElementById('yt-search-status');
+    const ytSearchResults = document.getElementById('yt-search-results');
+
+    const wizardLocalFileInput = document.getElementById('wizard-local-file-input');
+    const wizardDirectUrlForm = document.getElementById('wizard-direct-url-form');
+    const wizardDirectUrlInput = document.getElementById('wizard-direct-url-input');
+    const btnWizardDirectUrl = document.getElementById('btn-wizard-direct-url');
+
+    let pendingRoomName = '';
+    let activeCreateSubpanel = null; // null | 'youtube' | 'local'
+    let ytSearchAbortController = null;
+    let appConfigCache = null;
+    let googlePickerApiLoaded = false;
+    let googleOAuthAccessToken = null;
+    let googleTokenClient = null;
+    let googleTokenClientCallback = null;
+
+    if (createRoomNameHint) {
+      createRoomNameHint.textContent = `Si lo dejas vacío, se asignará "Sala de ${username}".`;
+    }
+
+    // Almacenamiento temporal en IndexedDB para conservar un archivo local seleccionado durante la redirección
+    function openTempLocalFileDB() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) {
+          return reject(new Error('IndexedDB no disponible'));
+        }
+        const req = indexedDB.open('mdspectra_temp_media', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('files')) {
+            db.createObjectStore('files');
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('Error abriendo IndexedDB'));
+      });
+    }
+
+    async function saveTempLocalFile(file) {
+      const db = await openTempLocalFileDB();
+      const id = 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').put(file, id);
+        tx.oncomplete = () => { db.close(); resolve(id); };
+        tx.onerror = () => { db.close(); reject(tx.error || new Error('Error guardando archivo local')); };
+      });
+    }
+
+    async function loadAndDeleteTempLocalFile(id) {
+      if (!id) return null;
+      const db = await openTempLocalFileDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        const store = tx.objectStore('files');
+        const getReq = store.get(id);
+        let resultFile = null;
+        getReq.onsuccess = () => {
+          resultFile = getReq.result || null;
+          store.delete(id);
+        };
+        tx.oncomplete = () => { db.close(); resolve(resultFile); };
+        tx.onerror = () => { db.close(); reject(tx.error || new Error('Error leyendo archivo local')); };
+      });
+    }
+
+    // Fallback de light-dismiss para navegadores sin soporte nativo de <dialog closedby="any">
+    if (createModal && !('closedBy' in HTMLDialogElement.prototype)) {
+      const isOutsideDialog = (e, dialogEl) => {
+        const r = dialogEl.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      createModal.addEventListener('pointerdown', (e) => {
+        pressedOutside = isOutsideDialog(e, createModal);
+      });
+      createModal.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutsideDialog(e, createModal)) {
+          createModal.close();
+        }
+        pressedOutside = false;
+      });
+    }
+
+    if (createModal) {
+      createModal.addEventListener('close', () => {
+        createModal.returnValue = '';
+      });
+    }
+
+    function setCreateSubpanel(subpanel) {
+      activeCreateSubpanel = subpanel;
+      if (wizardPlatformChooser) wizardPlatformChooser.hidden = subpanel !== null;
+      if (wizardYouTubePanel) wizardYouTubePanel.hidden = subpanel !== 'youtube';
+      if (wizardLocalPanel) wizardLocalPanel.hidden = subpanel !== 'local';
+      if (btnCreateBack) {
+        btnCreateBack.textContent = subpanel ? '← Plataformas' : '← Volver';
+      }
+      if (subpanel === 'youtube' && ytSearchInput) {
+        setTimeout(() => ytSearchInput.focus(), 40);
+      } else if (subpanel === 'local' && wizardDirectUrlInput) {
+        setTimeout(() => wizardDirectUrlInput.focus(), 40);
+      }
+    }
+
+    function setCreateStep(step, subpanel = null) {
+      if (step === 1) {
+        if (createStep1El) createStep1El.hidden = false;
+        if (createStep2El) createStep2El.hidden = true;
+        if (createStepBadgeEl) createStepBadgeEl.textContent = 'Paso 1 de 2';
+        setCreateSubpanel(null);
+        if (drivePickerStatus) drivePickerStatus.hidden = true;
+        if (newRoomNameInput) setTimeout(() => newRoomNameInput.focus(), 40);
+      } else {
+        pendingRoomName = (newRoomNameInput?.value || '').trim() || `Sala de ${username}`;
+        if (createStep1El) createStep1El.hidden = true;
+        if (createStep2El) createStep2El.hidden = false;
+        if (createStepBadgeEl) createStepBadgeEl.textContent = 'Paso 2 de 2';
+        if (wizardRoomNameBadge) {
+          wizardRoomNameBadge.innerHTML = `Sala: <strong>${escapeHtml(pendingRoomName)}</strong>`;
+        }
+        setCreateSubpanel(subpanel);
+      }
+    }
+
+    function openCreateRoomModal(step = 1, subpanel = null) {
+      if (!createModal) return;
+      setCreateStep(step, subpanel);
+      if (typeof createModal.showModal === 'function') {
+        if (!createModal.open) {
+          createModal.showModal();
+        }
+      } else {
+        createModal.setAttribute('open', '');
+      }
+    }
+
+    function closeCreateRoomModal() {
+      if (!createModal) return;
+      if (typeof createModal.close === 'function') {
+        if (createModal.open) createModal.close();
+      } else {
+        createModal.removeAttribute('open');
+      }
+    }
+
+    function createRoomWithInitialMedia(mediaPayload) {
+      const roomName = (pendingRoomName || newRoomNameInput?.value || '').trim() || `Sala de ${username}`;
+      const newId = Math.random().toString(36).substring(2, 9);
+      try {
+        sessionStorage.setItem(INITIAL_MEDIA_STORAGE_KEY, JSON.stringify({
+          ...mediaPayload,
+          roomId: newId
+        }));
+      } catch (err) {
+        console.warn('[Initial Media Storage Error]', err);
+      }
+      closeCreateRoomModal();
+      window.location.href = `?room=${encodeURIComponent(newId)}&name=${encodeURIComponent(roomName)}`;
+    }
+
+    // Protección IME para Enter en inputs de una sola línea dentro del asistente
+    function attachImeSafeEnter(inputEl, formEl) {
+      if (!inputEl || !formEl) return;
+      inputEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          if (event.isComposing || event.keyCode === 229) return;
+          if (typeof formEl.requestSubmit === 'function') {
+            formEl.requestSubmit();
+          } else {
+            formEl.dispatchEvent(new Event('submit', { cancelable: true }));
+          }
+        }
+      });
+    }
+    attachImeSafeEnter(newRoomNameInput, createStep1Form);
+    attachImeSafeEnter(ytSearchInput, ytSearchForm);
+    attachImeSafeEnter(wizardDirectUrlInput, wizardDirectUrlForm);
+
+    document.getElementById('btn-create-modal').addEventListener('click', () => openCreateRoomModal(1));
     document.getElementById('btn-join-modal').addEventListener('click', () => joinModal.style.display = 'flex');
     document.getElementById('btn-open-queue').addEventListener('click', () => queueModal.style.display = 'flex');
 
+    if (btnCloseCreateModal) {
+      btnCloseCreateModal.addEventListener('click', () => closeCreateRoomModal());
+    }
+
     document.querySelectorAll('.close-modal').forEach(btn => {
       btn.addEventListener('click', () => {
-        createModal.style.display = 'none';
+        closeCreateRoomModal();
         joinModal.style.display = 'none';
         queueModal.style.display = 'none';
       });
     });
 
-    // Acción: Crear Sala
-    document.getElementById('btn-confirm-create').addEventListener('click', () => {
-      const roomName = document.getElementById('new-room-name').value.trim() || "Sala de " + username;
-      const newId = Math.random().toString(36).substring(2, 9);
-      window.location.href = `?room=${newId}&name=${encodeURIComponent(roomName)}`;
-    });
+    // Paso 1 -> Paso 2
+    if (createStep1Form) {
+      createStep1Form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rawName = (newRoomNameInput?.value || '').trim();
+        pendingRoomName = rawName || `Sala de ${username}`;
+        if (newRoomNameInput && !rawName) {
+          newRoomNameInput.value = pendingRoomName;
+        }
+        setCreateStep(2, null);
+      });
+    }
+
+    // Botón "← Volver" del Paso 2
+    if (btnCreateBack) {
+      btnCreateBack.addEventListener('click', () => {
+        if (activeCreateSubpanel) {
+          setCreateSubpanel(null);
+        } else {
+          setCreateStep(1);
+        }
+      });
+    }
+
+    // Tarjeta 1: YouTube (Buscador integrado sin login)
+    if (btnPlatformYouTube) {
+      btnPlatformYouTube.addEventListener('click', () => {
+        setCreateSubpanel('youtube');
+      });
+    }
+
+    async function performYouTubeSearch(rawQuery) {
+      const q = (rawQuery || '').trim();
+      if (!q) {
+        if (ytSearchStatus) {
+          ytSearchStatus.className = 'wizard-status-msg';
+          ytSearchStatus.textContent = 'Escribe un término de búsqueda o pega un enlace de YouTube.';
+        }
+        return;
+      }
+
+      if (ytSearchAbortController) {
+        try { ytSearchAbortController.abort(); } catch (e) {}
+      }
+      ytSearchAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+      if (btnYtSearch) btnYtSearch.disabled = true;
+      if (ytSearchStatus) {
+        ytSearchStatus.className = 'wizard-status-msg loading';
+        ytSearchStatus.textContent = `Buscando "${q}" en YouTube...`;
+      }
+      if (ytSearchResults) ytSearchResults.innerHTML = '';
+
+      try {
+        const res = await fetch(`/api/youtube-search?q=${encodeURIComponent(q)}`, {
+          signal: ytSearchAbortController ? ytSearchAbortController.signal : undefined
+        });
+        const data = await res.json();
+        const items = Array.isArray(data) ? data : (Array.isArray(data?.results) ? data.results : []);
+
+        if (!res.ok) {
+          throw new Error(data?.error || 'Error al buscar en YouTube.');
+        }
+
+        if (items.length === 0) {
+          if (ytSearchStatus) {
+            ytSearchStatus.className = 'wizard-status-msg';
+            ytSearchStatus.textContent = 'No se encontraron videos. Prueba con otras palabras o pega el enlace directo.';
+          }
+          return;
+        }
+
+        if (ytSearchStatus) {
+          ytSearchStatus.className = 'wizard-status-msg';
+          ytSearchStatus.textContent = `${items.length} resultado${items.length === 1 ? '' : 's'} — haz clic en un video para crear la sala.`;
+        }
+
+        items.forEach(item => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'yt-result-card';
+
+          const thumbWrap = document.createElement('div');
+          thumbWrap.className = 'yt-result-thumb-wrap';
+
+          const img = document.createElement('img');
+          img.className = 'yt-result-thumb';
+          img.src = item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`;
+          img.alt = item.title || 'Miniatura de YouTube';
+          img.loading = 'lazy';
+          thumbWrap.appendChild(img);
+
+          if (item.duration) {
+            const dur = document.createElement('span');
+            dur.className = 'yt-result-duration';
+            dur.textContent = item.duration;
+            thumbWrap.appendChild(dur);
+          }
+
+          const titleEl = document.createElement('span');
+          titleEl.className = 'yt-result-title';
+          titleEl.textContent = item.title || 'Video de YouTube';
+
+          const channelEl = document.createElement('span');
+          channelEl.className = 'yt-result-channel';
+          channelEl.textContent = item.channel || 'YouTube';
+
+          card.appendChild(thumbWrap);
+          card.appendChild(titleEl);
+          card.appendChild(channelEl);
+
+          card.addEventListener('click', () => {
+            createRoomWithInitialMedia({
+              source: `https://www.youtube.com/watch?v=${item.videoId}`,
+              sourceType: 'youtube',
+              title: item.title || 'Video de YouTube',
+              thumbnail: item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`
+            });
+          });
+
+          ytSearchResults.appendChild(card);
+        });
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.warn('[YouTube Search UI Error]', err);
+        if (ytSearchStatus) {
+          ytSearchStatus.className = 'wizard-status-msg error';
+          ytSearchStatus.textContent = 'No se pudo completar la búsqueda en YouTube. Intenta nuevamente o pega el enlace del video.';
+        }
+      } finally {
+        if (btnYtSearch) btnYtSearch.disabled = false;
+      }
+    }
+
+    if (ytSearchForm) {
+      ytSearchForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        performYouTubeSearch(ytSearchInput?.value || '');
+      });
+    }
+
+    // Tarjeta 2: Google Drive (Google Identity Services + Google Picker)
+    async function loadAppConfig() {
+      if (appConfigCache) return appConfigCache;
+      try {
+        const res = await fetch('/api/config');
+        if (res.ok) {
+          appConfigCache = await res.json();
+          return appConfigCache;
+        }
+      } catch (err) {
+        console.warn('[App Config Error]', err);
+      }
+      return { googleClientId: '', googlePickerApiKey: '' };
+    }
+    loadAppConfig();
+
+    function waitForCondition(checkFn, timeoutMs = 6000) {
+      return new Promise((resolve, reject) => {
+        if (checkFn()) return resolve();
+        const started = Date.now();
+        const timer = setInterval(() => {
+          if (checkFn()) {
+            clearInterval(timer);
+            resolve();
+          } else if (Date.now() - started >= timeoutMs) {
+            clearInterval(timer);
+            reject(new Error('Tiempo de espera agotado al cargar los scripts de Google.'));
+          }
+        }, 120);
+      });
+    }
+
+    async function ensureGooglePickerLoaded() {
+      await waitForCondition(() => typeof window.gapi !== 'undefined' && typeof window.gapi.load === 'function');
+      if (googlePickerApiLoaded && window.google?.picker?.PickerBuilder) return;
+      await new Promise((resolve, reject) => {
+        window.gapi.load('picker', {
+          callback: () => {
+            googlePickerApiLoaded = true;
+            resolve();
+          },
+          onerror: () => reject(new Error('No se pudo cargar Google Picker API.')),
+          timeout: 8000,
+          ontimeout: () => reject(new Error('Timeout al cargar Google Picker API.'))
+        });
+      });
+    }
+
+    function setDriveStatus(message, type = '') {
+      if (!drivePickerStatus) return;
+      if (!message) {
+        drivePickerStatus.hidden = true;
+        return;
+      }
+      drivePickerStatus.hidden = false;
+      drivePickerStatus.className = 'wizard-status-msg' + (type ? ` ${type}` : '');
+      drivePickerStatus.textContent = message;
+    }
+
+    function showGoogleDrivePicker(accessToken, config) {
+      if (!window.google?.picker?.PickerBuilder) {
+        setDriveStatus('No se pudo inicializar el selector de Google Drive.', 'error');
+        return;
+      }
+
+      // Cerrar el <dialog> modal para que el top-layer no cubra el visor de Google Picker
+      closeCreateRoomModal();
+
+      const docsView = new google.picker.DocsView(google.picker.ViewId.DOCS_VIDEOS)
+        .setIncludeFolders(true)
+        .setSelectFolderEnabled(false);
+
+      const builder = new google.picker.PickerBuilder()
+        .setOAuthToken(accessToken)
+        .setDeveloperKey(config.googlePickerApiKey)
+        .addView(docsView)
+        .setLocale('es')
+        .setTitle('Selecciona un video de Google Drive')
+        .setCallback((data) => {
+          if (data.action === google.picker.Action.PICKED) {
+            const doc = Array.isArray(data.docs) ? data.docs[0] : null;
+            if (!doc || !doc.id) {
+              openCreateRoomModal(2);
+              return;
+            }
+            const fileId = doc.id;
+            const fileName = doc.name || 'Video de Google Drive';
+            const thumbnail = (Array.isArray(doc.thumbnails) && doc.thumbnails[0]?.url)
+              ? doc.thumbnails[0].url
+              : `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w480`;
+
+            createRoomWithInitialMedia({
+              source: `https://drive.google.com/file/d/${fileId}/view`,
+              sourceType: 'drive',
+              title: fileName,
+              thumbnail,
+              accessToken
+            });
+          } else if (data.action === google.picker.Action.CANCEL) {
+            openCreateRoomModal(2);
+            setDriveStatus('');
+          }
+        });
+
+      const appIdMatch = (config.googleClientId || '').match(/^(\d+)-/);
+      if (appIdMatch && appIdMatch[1]) {
+        builder.setAppId(appIdMatch[1]);
+      }
+
+      const picker = builder.build();
+      picker.setVisible(true);
+    }
+
+    async function launchGoogleDriveSelector() {
+      if (btnPlatformDrive) btnPlatformDrive.disabled = true;
+      setDriveStatus('Conectando con Google Drive...', 'loading');
+
+      try {
+        const config = await loadAppConfig();
+        if (!config.googleClientId || !config.googlePickerApiKey) {
+          setDriveStatus('Google Drive no está configurado en el servidor (faltan GOOGLE_CLIENT_ID y GOOGLE_PICKER_API_KEY). También puedes pegar un enlace público en "Archivo Local / Enlace Directo".', 'error');
+          return;
+        }
+
+        await Promise.all([
+          ensureGooglePickerLoaded(),
+          waitForCondition(() => typeof window.google !== 'undefined' && typeof window.google.accounts?.oauth2?.initTokenClient === 'function')
+        ]);
+
+        if (!googleTokenClient) {
+          googleTokenClient = window.google.accounts.oauth2.initTokenClient({
+            client_id: config.googleClientId,
+            scope: 'https://www.googleapis.com/auth/drive.file',
+            callback: (tokenResponse) => {
+              if (googleTokenClientCallback) {
+                googleTokenClientCallback(tokenResponse);
+              }
+            },
+            error_callback: (err) => {
+              console.warn('[Google OAuth Error]', err);
+              setDriveStatus('Inicio de sesión con Google cancelado o bloqueado por el navegador.', 'error');
+              if (btnPlatformDrive) btnPlatformDrive.disabled = false;
+            }
+          });
+        }
+
+        googleTokenClientCallback = (tokenResponse) => {
+          if (btnPlatformDrive) btnPlatformDrive.disabled = false;
+          if (!tokenResponse || tokenResponse.error || !tokenResponse.access_token) {
+            setDriveStatus('No se pudo obtener autorización de Google Drive.', 'error');
+            return;
+          }
+          googleOAuthAccessToken = tokenResponse.access_token;
+          setDriveStatus('');
+          showGoogleDrivePicker(googleOAuthAccessToken, config);
+        };
+
+        googleTokenClient.requestAccessToken({ prompt: googleOAuthAccessToken ? '' : 'consent' });
+      } catch (err) {
+        console.warn('[Google Drive Picker Flow Error]', err);
+        setDriveStatus(err.message || 'No se pudo abrir el selector de Google Drive.', 'error');
+        if (btnPlatformDrive) btnPlatformDrive.disabled = false;
+      }
+    }
+
+    if (btnPlatformDrive) {
+      btnPlatformDrive.addEventListener('click', launchGoogleDriveSelector);
+    }
+
+    // Tarjeta 3: Archivo Local / Enlace Directo
+    if (btnPlatformLocal) {
+      btnPlatformLocal.addEventListener('click', () => {
+        setCreateSubpanel('local');
+      });
+    }
+
+    if (wizardLocalFileInput) {
+      wizardLocalFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const mediaType = file.type && file.type.startsWith('audio') ? 'audio' : 'html5';
+        try {
+          const localFileId = await saveTempLocalFile(file);
+          createRoomWithInitialMedia({
+            source: file.name,
+            sourceType: 'local',
+            mediaType,
+            title: file.name,
+            thumbnail: null,
+            localFileId
+          });
+        } catch (err) {
+          console.warn('[Temp Local File Save Error]', err);
+          showDiscreetToast('No se pudo preparar el archivo local. Selecciónalo dentro de la sala.');
+          createRoomWithInitialMedia({
+            source: null,
+            sourceType: 'none',
+            title: null,
+            thumbnail: null
+          });
+        } finally {
+          e.target.value = '';
+        }
+      });
+    }
+
+    if (wizardDirectUrlForm) {
+      wizardDirectUrlForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = (wizardDirectUrlInput?.value || '').trim();
+        if (!url) return;
+        if (btnWizardDirectUrl) btnWizardDirectUrl.disabled = true;
+        try {
+          const type = detectSourceType(url);
+          const meta = await fetchVideoMetadata(url, type);
+          createRoomWithInitialMedia({
+            source: url,
+            sourceType: meta.sourceType || type,
+            title: meta.title,
+            thumbnail: meta.thumbnail
+          });
+        } finally {
+          if (btnWizardDirectUrl) btnWizardDirectUrl.disabled = false;
+        }
+      });
+    }
 
     // Acción: Unirse a Sala
     document.getElementById('btn-confirm-join').addEventListener('click', () => {
@@ -1667,7 +2752,7 @@
 
       if (currentRoomId) {
         socket.off('sync-state');
-        socket.on('sync-state', (state) => {
+        socket.on('sync-state', async (state) => {
           document.getElementById('room-title-header').textContent = `Sala: ${state.roomName}`;
           currentHostId = state.hostId;
           isHost = !!state.isHost;
@@ -1676,6 +2761,64 @@
             startHostHeartbeat();
           } else {
             stopHostHeartbeat();
+          }
+
+          // Verificar si el creador trae media inicial desde el asistente de creación (sessionStorage)
+          let initialMedia = null;
+          try {
+            const rawInitial = sessionStorage.getItem(INITIAL_MEDIA_STORAGE_KEY);
+            if (rawInitial) {
+              const parsed = JSON.parse(rawInitial);
+              if (parsed && (!parsed.roomId || parsed.roomId === currentRoomId)) {
+                initialMedia = parsed;
+                sessionStorage.removeItem(INITIAL_MEDIA_STORAGE_KEY);
+              }
+            }
+          } catch (err) {
+            console.warn('[Initial Media Parse Error]', err);
+            try { sessionStorage.removeItem(INITIAL_MEDIA_STORAGE_KEY); } catch (e) {}
+          }
+
+          if (initialMedia && isHost && (!state.videoSource || state.sourceType === 'none')) {
+            if (initialMedia.sourceType === 'local' && initialMedia.localFileId) {
+              try {
+                const file = await loadAndDeleteTempLocalFile(initialMedia.localFileId);
+                if (file) {
+                  if (currentLocalBlobUrl) {
+                    try { URL.revokeObjectURL(currentLocalBlobUrl); } catch (err) {}
+                  }
+                  const localBlob = URL.createObjectURL(file);
+                  currentLocalBlobUrl = localBlob;
+                  currentLocalFileName = file.name;
+                  const mediaType = initialMedia.mediaType || (file.type && file.type.startsWith('audio') ? 'audio' : 'html5');
+
+                  showActiveControlsMode();
+                  processAndLoadSource(localBlob, mediaType, 0, true);
+                  socket.emit('change-source', {
+                    source: file.name,
+                    sourceType: 'local',
+                    title: initialMedia.title || file.name,
+                    thumbnail: null
+                  });
+                  updateQueueUI(state.queue || []);
+                  return;
+                }
+              } catch (err) {
+                console.warn('[Initial Local File Load Error]', err);
+                showDiscreetToast('Selecciona el archivo local desde la barra superior para iniciar.');
+              }
+            } else if (initialMedia.source && initialMedia.sourceType && initialMedia.sourceType !== 'none') {
+              showActiveControlsMode();
+              socket.emit('change-source', {
+                source: initialMedia.source,
+                sourceType: initialMedia.sourceType,
+                title: initialMedia.title || initialMedia.source,
+                thumbnail: initialMedia.thumbnail || null,
+                accessToken: initialMedia.accessToken || null
+              });
+              updateQueueUI(state.queue || []);
+              return;
+            }
           }
 
           if (state.sourceType === 'local') {
@@ -1694,7 +2837,7 @@
           } else if (state.videoSource && state.sourceType !== 'none') {
             showActiveControlsMode();
             // Autoplay automático al entrar a una sala en curso en el segundo exacto
-            processAndLoadSource(state.videoSource, state.sourceType, state.currentTime || 0, !!state.isPlaying);
+            processAndLoadSource(state.videoSource, state.sourceType, state.currentTime || 0, !!state.isPlaying, state.accessToken || null);
           }
           updateQueueUI(state.queue || []);
         });
@@ -1754,14 +2897,14 @@
         });
 
         socket.off('source-changed');
-        socket.on('source-changed', ({ source, sourceType }) => {
+        socket.on('source-changed', ({ source, sourceType, accessToken }) => {
           showActiveControlsMode();
           // Si soy quien seleccionó el archivo local, mantener reproduciendo currentLocalBlobUrl con controles propios
           if (sourceType === 'local' && currentLocalBlobUrl) {
             showControls();
             return;
           }
-          processAndLoadSource(source, sourceType, 0, true);
+          processAndLoadSource(source, sourceType, 0, true, accessToken || null);
         });
 
         socket.off('queue-updated');
@@ -2043,9 +3186,16 @@
           <div class="empty-state" style="grid-column: 1 / -1;">
             <h3>No hay salas creadas en este momento</h3>
             <p style="margin-top: 8px;">¡Sé el primero en crear una sala y compartirla con tus amigos!</p>
-            <button onclick="document.getElementById('create-room-modal').style.display='flex'" class="btn btn-primary" style="margin-top: 16px;">➕ Crear la primera sala</button>
+            <button type="button" id="btn-empty-create-room" class="btn btn-primary" style="margin-top: 16px;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Crear la primera sala
+            </button>
           </div>
         `;
+        const emptyBtn = document.getElementById('btn-empty-create-room');
+        if (emptyBtn) {
+          emptyBtn.addEventListener('click', () => openCreateRoomModal(1));
+        }
         return;
       }
 
@@ -2197,7 +3347,7 @@
       const clean = url.trim();
       if (clean.includes('youtube.com') || clean.includes('youtu.be') || extractYouTubeId(clean)) return 'youtube';
       if (clean.includes('vimeo.com') && !clean.includes('vimeos.net')) return 'vimeo';
-      if (clean.includes('drive.google.com') || extractDriveId(clean)) return 'drive';
+      if (clean.includes('drive.google.com') || clean.includes('googleapis.com/drive/') || extractDriveId(clean)) return 'drive';
       if (clean.includes('embed') || clean.includes('vimeos.net')) return 'embed';
       if (clean.match(/\.(mp3|wav|ogg)$/i)) return 'audio';
       return 'html5';
@@ -2736,7 +3886,7 @@
       return null;
     }
 
-    // Extracción de ID de Google Drive (/file/d/ID/ o id=ID)
+    // Extracción de ID de Google Drive (/file/d/ID/, id=ID o /drive/v3/files/ID)
     function extractDriveId(url) {
       if (!url) return null;
       const clean = url.trim();
@@ -2744,6 +3894,8 @@
       if (match1 && match1[1]) return match1[1];
       const match2 = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
       if (match2 && match2[1]) return match2[1];
+      const match3 = clean.match(/\/drive\/v3\/files\/([a-zA-Z0-9_-]+)/);
+      if (match3 && match3[1]) return match3[1];
       return null;
     }
 
@@ -2764,7 +3916,7 @@
       scheduleHideControls();
     }
 
-    function processAndLoadSource(src, type, initialTime = 0, autoPlay = true) {
+    function processAndLoadSource(src, type, initialTime = 0, autoPlay = true, accessToken = null) {
       // Si es archivo local y yo tengo currentLocalBlobUrl activo, no destruir ni reemplazar el reproductor local
       if (type === 'local' && currentLocalBlobUrl) {
         const existingMedia = document.getElementById('player-container')?.querySelector('video, audio');
@@ -3031,7 +4183,11 @@
         video.preload = 'auto';
         video.setAttribute('playsinline', '');
         video.setAttribute('webkit-playsinline', '');
-        video.src = `/api/drive-stream/${driveId}`;
+        if (accessToken) {
+          video.src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media&access_token=${encodeURIComponent(accessToken)}`;
+        } else {
+          video.src = `/api/drive-stream/${driveId}`;
+        }
 
         if (initialTime > 0) {
           const applyInitialTime = () => {
