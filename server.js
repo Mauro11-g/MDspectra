@@ -272,7 +272,7 @@ function serializeCookies(cookieMap) {
 function parseDriveConfirmUrl(html, fileId, baseUrl, cookieMap) {
   if (!html) return null;
 
-  // 1. Buscar formulario de confirmación de descarga (drive.usercontent.google.com / /uc)
+  // 1. Buscar formulario de confirmación de descarga y extraer todos los <input type="hidden" name="..." value="...">
   const formMatch = html.match(/<form\b[^>]*id=["']download-form["'][^>]*>([\s\S]*?)<\/form>/i)
     || html.match(/<form\b[^>]*action=["']([^"']*(?:download|\/uc)[^"']*)["'][^>]*>([\s\S]*?)<\/form>/i);
 
@@ -284,13 +284,16 @@ function parseDriveConfirmUrl(html, fileId, baseUrl, cookieMap) {
       const confirmUrl = new URL(rawAction, baseUrl);
       const inputRegex = /<input\b[^>]*>/gi;
       let inputTag;
-      let foundParam = false;
+      let hiddenCount = 0;
       while ((inputTag = inputRegex.exec(fullForm)) !== null) {
+        const typeMatch = inputTag[0].match(/\btype=["']?([^"'\s>]+)["']?/i);
+        const inputType = typeMatch ? typeMatch[1].toLowerCase() : '';
+        if (inputType && inputType !== 'hidden') continue;
         const nameMatch = inputTag[0].match(/\bname=["']([^"']+)["']/i);
         const valueMatch = inputTag[0].match(/\bvalue=["']([^"']*)["']/i);
         if (nameMatch && valueMatch) {
           confirmUrl.searchParams.set(decodeHtmlEntities(nameMatch[1]), decodeHtmlEntities(valueMatch[1]));
-          foundParam = true;
+          hiddenCount += 1;
         }
       }
       if (!confirmUrl.searchParams.get('id')) {
@@ -299,13 +302,32 @@ function parseDriveConfirmUrl(html, fileId, baseUrl, cookieMap) {
       if (!confirmUrl.searchParams.get('export')) {
         confirmUrl.searchParams.set('export', 'download');
       }
-      if (foundParam && (confirmUrl.searchParams.get('uuid') || confirmUrl.searchParams.get('confirm'))) {
+      if (hiddenCount > 0) {
         return confirmUrl.toString();
       }
     } catch (e) {}
   }
 
-  // 2. Buscar enlace directo con confirm= y/o uuid= en el HTML
+  // 2. Buscar todos los <input type="hidden"> en el documento si el formulario no tenía action explícito
+  const hiddenInputs = [];
+  const docInputRegex = /<input\b[^>]*type=["']?hidden["']?[^>]*>/gi;
+  let docInputTag;
+  while ((docInputTag = docInputRegex.exec(html)) !== null) {
+    const nameMatch = docInputTag[0].match(/\bname=["']([^"']+)["']/i);
+    const valueMatch = docInputTag[0].match(/\bvalue=["']([^"']*)["']/i);
+    if (nameMatch && valueMatch) {
+      hiddenInputs.push([decodeHtmlEntities(nameMatch[1]), decodeHtmlEntities(valueMatch[1])]);
+    }
+  }
+  if (hiddenInputs.some(([k]) => k === 'confirm' || k === 'uuid')) {
+    const confirmUrl = new URL('https://drive.usercontent.google.com/download');
+    hiddenInputs.forEach(([k, v]) => confirmUrl.searchParams.set(k, v));
+    if (!confirmUrl.searchParams.get('id')) confirmUrl.searchParams.set('id', fileId);
+    if (!confirmUrl.searchParams.get('export')) confirmUrl.searchParams.set('export', 'download');
+    return confirmUrl.toString();
+  }
+
+  // 3. Buscar enlace directo con confirm= y/o uuid= en el HTML
   const hrefMatch = html.match(/href=["']([^"']*(?:confirm=|uuid=)[^"']*)["']/i);
   if (hrefMatch && hrefMatch[1]) {
     try {
@@ -316,7 +338,7 @@ function parseDriveConfirmUrl(html, fileId, baseUrl, cookieMap) {
     } catch (e) {}
   }
 
-  // 3. Extraer tokens confirm y uuid sueltos del HTML o cookies download_warning_*
+  // 4. Extraer tokens confirm y uuid sueltos del HTML o cookies download_warning_*
   const confirmMatch = html.match(/name=["']confirm["'][^>]*value=["']([^"']+)["']/i)
     || html.match(/value=["']([^"']+)["'][^>]*name=["']confirm["']/i)
     || html.match(/[?&]confirm=([a-zA-Z0-9_-]+)/i);
@@ -363,17 +385,20 @@ function inferDriveVideoContentType(headers) {
   return 'video/mp4';
 }
 
-// Ruta de streaming con soporte Range, cookies, redirecciones HTTP/HTTPS y confirmación HTML para Google Drive
+// Ruta de streaming con soporte Range, cookies, hasta 6 redirecciones HTTP/HTTPS, fallback /uc y confirmación HTML para Google Drive
 app.get('/api/drive-stream/:fileId', (req, res) => {
   const { fileId } = req.params;
   if (!fileId || !/^[a-zA-Z0-9_-]+$/.test(fileId)) {
     return res.status(400).send('ID de archivo no válido.');
   }
 
-  const initialUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
+  const primaryUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
+  const fallbackUcUrl = `https://drive.google.com/uc?export=download&confirm=t&id=${encodeURIComponent(fileId)}`;
+  const DRIVE_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36';
   const cookieMap = new Map();
   let activeUpstreamReq = null;
   let clientClosed = false;
+  let triedUcFallback = false;
 
   req.on('close', () => {
     clientClosed = true;
@@ -382,10 +407,20 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
     }
   });
 
+  function tryUcFallbackOrFail(statusCode, message) {
+    if (!triedUcFallback && !clientClosed && !res.headersSent) {
+      triedUcFallback = true;
+      return fetchStream(fallbackUcUrl, 0, false);
+    }
+    if (!res.headersSent) {
+      return res.status(statusCode).send(message);
+    }
+  }
+
   function fetchStream(targetUrl, redirectCount = 0, hasParsedConfirmHtml = false) {
     if (clientClosed || res.headersSent) return;
-    if (redirectCount > 5) {
-      return res.status(502).send('Demasiadas redirecciones en Google Drive.');
+    if (redirectCount > 6) {
+      return tryUcFallbackOrFail(502, 'Demasiadas redirecciones en Google Drive.');
     }
 
     let parsedUrl;
@@ -396,7 +431,7 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
     }
 
     const headers = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'User-Agent': DRIVE_UA,
       'Accept': '*/*'
     };
 
@@ -418,14 +453,14 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
 
       mergeCookies(cookieMap, response.headers['set-cookie']);
 
-      // Manejar redirecciones HTTP/HTTPS (301, 302, 303, 307, 308) conservando cookies
+      // Manejar redirecciones HTTP/HTTPS (hasta 6 saltos) conservando cookies
       if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
         response.resume();
         let redirectUrl;
         try {
           redirectUrl = new URL(response.headers.location, targetUrl).toString();
         } catch (err) {
-          return res.status(502).send('Redirección inválida en Google Drive.');
+          return tryUcFallbackOrFail(502, 'Redirección inválida en Google Drive.');
         }
         return fetchStream(redirectUrl, redirectCount + 1, hasParsedConfirmHtml);
       }
@@ -434,14 +469,14 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
 
       if (response.statusCode >= 400) {
         response.resume();
-        return res.status(response.statusCode).send('Stream no disponible.');
+        return tryUcFallbackOrFail(response.statusCode, 'Stream no disponible.');
       }
 
-      // Si Drive devuelve HTML (pantalla de confirmación/antivirus) en vez de video/* o application/octet-stream
+      // Si Drive devuelve HTML (advertencia de archivo grande/antivirus) en vez de flujo multimedia
       if (contentType.includes('text/html')) {
         if (hasParsedConfirmHtml) {
           response.resume();
-          return res.status(502).send('Stream no disponible tras confirmación.');
+          return tryUcFallbackOrFail(502, 'Stream no disponible tras confirmación.');
         }
 
         const chunks = [];
@@ -466,7 +501,7 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
           if (confirmUrl) {
             return fetchStream(confirmUrl, redirectCount + 1, true);
           }
-          return res.status(502).send('Stream de Google Drive no disponible.');
+          return tryUcFallbackOrFail(502, 'Stream de Google Drive no disponible.');
         };
 
         response.on('end', handleHtmlDone);
@@ -476,9 +511,7 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
           }
         });
         response.on('error', () => {
-          if (!res.headersSent) {
-            res.status(502).send('Error leyendo confirmación de Google Drive.');
-          }
+          tryUcFallbackOrFail(502, 'Error leyendo confirmación de Google Drive.');
         });
         return;
       }
@@ -491,9 +524,7 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
           res.setHeader(h, response.headers[h]);
         }
       });
-      if (!response.headers['accept-ranges']) {
-        res.setHeader('Accept-Ranges', 'bytes');
-      }
+      res.setHeader('Accept-Ranges', response.headers['accept-ranges'] || 'bytes');
       res.setHeader('Content-Type', inferDriveVideoContentType(response.headers));
 
       response.pipe(res);
@@ -504,13 +535,11 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
     request.on('error', (err) => {
       if (clientClosed) return;
       console.error('[Drive Stream Error]', err);
-      if (!res.headersSent) {
-        res.status(500).send('Error al transmitir video de Google Drive.');
-      }
+      tryUcFallbackOrFail(500, 'Error al transmitir video de Google Drive.');
     });
   }
 
-  fetchStream(initialUrl, 0, false);
+  fetchStream(primaryUrl, 0, false);
 });
 
 // Almacenamiento de salas en memoria
@@ -768,7 +797,39 @@ io.on('connection', (socket) => {
   socket.on('playback-heartbeat', (data) => handleHeartbeat(socket, data));
   socket.on('sync-heartbeat', (data) => handleHeartbeat(socket, data));
 
-  // 7. Voz activa (speaking indicator)
+  // 7. Señalización WebRTC P2P (Transmisión de archivos locales del Anfitrión)
+  socket.on('webrtc-offer', ({ targetId, offer }) => {
+    if (!targetId || !offer) return;
+    io.to(targetId).emit('webrtc-offer', { fromId: socket.id, offer });
+  });
+
+  socket.on('webrtc-answer', ({ targetId, answer }) => {
+    if (!targetId || !answer) return;
+    io.to(targetId).emit('webrtc-answer', { fromId: socket.id, answer });
+  });
+
+  socket.on('webrtc-ice-candidate', ({ targetId, candidate }) => {
+    if (!targetId || !candidate) return;
+    io.to(targetId).emit('webrtc-ice-candidate', { fromId: socket.id, candidate });
+  });
+
+  socket.on('request-local-stream', () => {
+    const room = rooms[socket.data?.roomId];
+    if (room && room.hostId && room.hostId !== socket.id) {
+      io.to(room.hostId).emit('viewer-needs-local-stream', { viewerId: socket.id });
+    }
+  });
+
+  socket.on('local-stream-unavailable', ({ targetId } = {}) => {
+    const roomId = socket.data?.roomId;
+    if (targetId) {
+      io.to(targetId).emit('local-stream-unavailable');
+    } else if (roomId) {
+      socket.to(roomId).emit('local-stream-unavailable');
+    }
+  });
+
+  // 8. Voz activa (speaking indicator)
   socket.on('user-speaking', (speaking) => {
     const { roomId, username } = socket.data || {};
     if (!roomId) return;
