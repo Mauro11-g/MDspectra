@@ -367,10 +367,11 @@ io.on('connection', (socket) => {
       rooms[roomId].hostId = socket.id;
     }
 
-    rooms[roomId].usersCount += 1;
-    // Registrar usuario en la lista de miembros
+    // Registrar usuario en la lista de miembros sin duplicar conteo ni aviso si ya está en la sala con el mismo socket
     if (!rooms[roomId].users) rooms[roomId].users = {};
+    const alreadyInRoom = Boolean(rooms[roomId].users[socket.id]);
     rooms[roomId].users[socket.id] = { socketId: socket.id, username, isHost: socket.id === rooms[roomId].hostId };
+    rooms[roomId].usersCount = Object.keys(rooms[roomId].users).length;
     const room = rooms[roomId];
 
     // Calcular desfase de tiempo si hay video en reproducción
@@ -380,7 +381,7 @@ io.on('connection', (socket) => {
       currentCalculatedTime += elapsed;
     }
 
-    // Enviar estado de la sala al usuario que entra
+    // Enviar estado de la sala al usuario que entra o solicita resincronización
     socket.emit('sync-state', {
       roomId: room.id,
       roomName: room.name,
@@ -395,10 +396,12 @@ io.on('connection', (socket) => {
       isHost: socket.id === room.hostId
     });
 
-    io.to(roomId).emit('chat-message', {
-      user: 'Sistema',
-      text: `${username} ingresó a la sala.`
-    });
+    if (!alreadyInRoom) {
+      io.to(roomId).emit('chat-message', {
+        user: 'Sistema',
+        text: `${username} ingresó a la sala.`
+      });
+    }
 
     // Emitir lista de usuarios actualizada a toda la sala
     const userList = Object.values(rooms[roomId].users || {}).map(u => ({
@@ -565,11 +568,11 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     const { roomId, username } = socket.data || {};
     if (roomId && rooms[roomId]) {
-      rooms[roomId].usersCount = Math.max(0, rooms[roomId].usersCount - 1);
       // Eliminar usuario de la lista de miembros
       if (rooms[roomId].users) {
         delete rooms[roomId].users[socket.id];
       }
+      rooms[roomId].usersCount = Object.keys(rooms[roomId].users || {}).length;
 
       // Si el anfitrión se desconecta, transferir liderazgo al siguiente usuario
       if (rooms[roomId].hostId === socket.id) {

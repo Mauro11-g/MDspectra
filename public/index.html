@@ -644,21 +644,14 @@
     .yt-crop-wrapper iframe,
     .yt-crop-wrapper #yt-player {
       position: absolute;
-      top: -60px;
+      top: -12%;
       left: 0;
       width: 100%;
-      height: calc(100% + 120px);
+      height: 124%;
       border: none;
       pointer-events: none;
       transform: translateZ(0);
       -webkit-transform: translateZ(0);
-    }
-    @media (hover: none) and (pointer: coarse) {
-      .yt-crop-wrapper iframe,
-      .yt-crop-wrapper #yt-player {
-        top: -48px;
-        height: calc(100% + 96px);
-      }
     }
 
     /* Escudo de clics transparente sobre el reproductor */
@@ -672,7 +665,7 @@
       touch-action: manipulation;
     }
 
-    /* Pseudo-pantalla completa (fallback universal móvil / iOS Safari) */
+    /* Pantalla completa nativa y pseudo-pantalla completa (móvil / iOS Safari / escritorio) */
     #player-container.pseudo-fullscreen {
       position: fixed !important;
       inset: 0 !important;
@@ -681,9 +674,68 @@
       aspect-ratio: auto !important;
       z-index: 9999 !important;
       border-radius: 0 !important;
+      border: none !important;
       margin: 0 !important;
       max-width: 100vw !important;
       max-height: 100dvh !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: #000 !important;
+    }
+
+    #player-container:fullscreen {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: #000 !important;
+      border: none !important;
+      border-radius: 0 !important;
+    }
+
+    #player-container:-webkit-full-screen {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: #000 !important;
+      border: none !important;
+      border-radius: 0 !important;
+    }
+
+    #player-container.pseudo-fullscreen .yt-crop-wrapper,
+    #player-container.pseudo-fullscreen video {
+      width: 100% !important;
+      height: auto !important;
+      max-height: 100% !important;
+      aspect-ratio: 16 / 9 !important;
+    }
+
+    #player-container:fullscreen .yt-crop-wrapper,
+    #player-container:fullscreen video {
+      width: 100% !important;
+      height: auto !important;
+      max-height: 100% !important;
+      aspect-ratio: 16 / 9 !important;
+    }
+
+    #player-container:-webkit-full-screen .yt-crop-wrapper,
+    #player-container:-webkit-full-screen video {
+      width: 100% !important;
+      height: auto !important;
+      max-height: 100% !important;
+      aspect-ratio: 16 / 9 !important;
+    }
+
+    #player-container.pseudo-fullscreen video {
+      object-fit: contain !important;
+    }
+
+    #player-container:fullscreen video {
+      object-fit: contain !important;
+    }
+
+    #player-container:-webkit-full-screen video {
+      object-fit: contain !important;
     }
 
     /* Barra de Controles Personalizados Flotante */
@@ -1301,6 +1353,18 @@
     let activeType = null;
     let isYTReady = typeof window.YT !== 'undefined' && typeof window.YT.Player === 'function';
     let pendingYTInit = null;
+    let ytReadyPollInterval = null;
+    let activeLocalBlobUrl = null;
+    let activeLocalFileName = null;
+    let lastJoinedSocketId = null;
+    let hasPendingInitialJoin = false;
+
+    function clearYTReadyPoll() {
+      if (ytReadyPollInterval) {
+        clearInterval(ytReadyPollInterval);
+        ytReadyPollInterval = null;
+      }
+    }
 
     // Callback oficial de la API de YouTube IFrame
     window.onYouTubeIframeAPIReady = function() {
@@ -1373,6 +1437,26 @@
       alert('¡Enlace de invitación copiado!');
     });
 
+    // Ingreso / re-sincronización a la sala actual
+    function joinCurrentRoom(force = false) {
+      if (!socket || !currentRoomId) return;
+      if (!force && socket.connected && socket.id && lastJoinedSocketId === socket.id) {
+        return;
+      }
+      if (socket.connected && socket.id) {
+        lastJoinedSocketId = socket.id;
+        hasPendingInitialJoin = false;
+      } else {
+        if (!force && hasPendingInitialJoin) return;
+        hasPendingInitialJoin = true;
+      }
+      socket.emit('join-room', {
+        roomId: currentRoomId,
+        username,
+        roomName: urlParams.get('name')
+      });
+    }
+
     // WebSockets Lógica
     if (socket) {
       // Solicitar lista de salas si estamos en el Lobby
@@ -1380,14 +1464,34 @@
         socket.emit('get-rooms');
       }
 
+      socket.off('rooms-list-updated');
       socket.on('rooms-list-updated', (rooms) => {
         renderRoomsList(rooms);
       });
 
-      if (currentRoomId) {
-        const roomNameParam = urlParams.get('name');
-        socket.emit('join-room', { roomId: currentRoomId, username, roomName: roomNameParam });
+      // Reconexión automática tras suspensión en segundo plano (móvil / red)
+      socket.off('connect');
+      socket.on('connect', () => {
+        if (!currentRoomId) {
+          socket.emit('get-rooms');
+          return;
+        }
+        if (hasPendingInitialJoin) {
+          hasPendingInitialJoin = false;
+          lastJoinedSocketId = socket.id || null;
+          return;
+        }
+        joinCurrentRoom();
+      });
 
+      socket.off('disconnect');
+      socket.on('disconnect', () => {
+        lastJoinedSocketId = null;
+        hasPendingInitialJoin = false;
+      });
+
+      if (currentRoomId) {
+        socket.off('sync-state');
         socket.on('sync-state', (state) => {
           document.getElementById('room-title-header').textContent = `Sala: ${state.roomName}`;
           currentHostId = state.hostId;
@@ -1399,7 +1503,10 @@
             stopHostHeartbeat();
           }
 
-          if (state.videoSource && state.sourceType !== 'none') {
+          if (state.sourceType === 'local') {
+            showActiveControlsMode();
+            processAndLoadSource(state.videoSource || 'Archivo local', 'local', state.currentTime || 0, !!state.isPlaying);
+          } else if (state.videoSource && state.sourceType !== 'none') {
             showActiveControlsMode();
             // Autoplay automático al entrar a una sala en curso en el segundo exacto
             processAndLoadSource(state.videoSource, state.sourceType, state.currentTime || 0, !!state.isPlaying);
@@ -1435,15 +1542,19 @@
           }
         }
 
+        socket.off('playback-sync');
+        socket.off('sync-heartbeat');
         socket.on('playback-sync', handleHeartbeatSync);
         socket.on('sync-heartbeat', handleHeartbeatSync);
 
         // Notificación de acción denegada (permisos de líder)
+        socket.off('action-denied');
         socket.on('action-denied', ({ message }) => {
           showDiscreetToast(message || 'Acción exclusiva del anfitrión.');
         });
 
         // Cambio de anfitrión en la sala
+        socket.off('host-changed');
         socket.on('host-changed', ({ hostId }) => {
           currentHostId = hostId;
           isHost = (socket && socket.id === hostId);
@@ -1456,12 +1567,16 @@
           renderUsersList();
         });
 
+        socket.off('source-changed');
         socket.on('source-changed', ({ source, sourceType }) => {
           showActiveControlsMode();
           processAndLoadSource(source, sourceType, 0, true);
         });
 
+        socket.off('queue-updated');
         socket.on('queue-updated', (queue) => updateQueueUI(queue));
+
+        socket.off('chat-message');
         socket.on('chat-message', ({ user, text }) => {
           appendChatMessage(user, text);
           if (user && user !== 'Sistema' && user !== username) {
@@ -1469,6 +1584,7 @@
           }
         });
 
+        socket.off('apply-action');
         socket.on('apply-action', async (action) => {
           ignoreNextEvent = true;
           try {
@@ -1502,8 +1618,22 @@
 
           setTimeout(() => { ignoreNextEvent = false; }, 300);
         });
+
+        // Ingreso inicial a la sala
+        joinCurrentRoom();
       }
     }
+
+    // Al volver a la app desde segundo plano en móvil, reconectar y pedir sincronización actualizada
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && currentRoomId) {
+        if (socket && !socket.connected) {
+          socket.connect();
+        } else if (socket && socket.connected) {
+          joinCurrentRoom(true);
+        }
+      }
+    });
 
     // Funciones de Renderizado de Vistas
     function showLobbyView() {
@@ -1696,7 +1826,12 @@
       }
       const file = e.target.files[0];
       if (file) {
+        if (activeLocalBlobUrl) {
+          try { URL.revokeObjectURL(activeLocalBlobUrl); } catch (err) {}
+        }
         const localBlob = URL.createObjectURL(file);
+        activeLocalBlobUrl = localBlob;
+        activeLocalFileName = file.name;
         const type = file.type.startsWith('audio') ? 'audio' : 'html5';
         const title = file.name;
         
@@ -1776,6 +1911,7 @@
     // Limpieza segura y sin excepciones de reproductores previos
     function destroyCurrentPlayers() {
       stopProgressLoop();
+      clearYTReadyPoll();
       
       if (ytPlayer) {
         try {
@@ -2074,9 +2210,10 @@
     // AUTO-OCULTAMIENTO DE CONTROLES
     // ==========================================
     let hideControlsTimer = null;
+    let lastShieldHideTime = 0;
 
     function isNativeControlsOnly() {
-      return activeType === 'embed' || !!document.getElementById('drive-player');
+      return activeType === 'embed' || activeType === 'local' || !!document.getElementById('drive-player');
     }
 
     function showControls() {
@@ -2096,20 +2233,27 @@
       if (pc) pc.classList.remove('cursor-hidden');
     }
 
+    function hideControls() {
+      clearTimeout(hideControlsTimer);
+      if (!customControlsBar) return;
+      customControlsBar.classList.add('hidden');
+      closeQualityMenu();
+      const pc = document.getElementById('player-container');
+      if (pc) pc.classList.add('cursor-hidden');
+    }
+
     function scheduleHideControls() {
       clearTimeout(hideControlsTimer);
       if (!activeType || isNativeControlsOnly()) return;
       hideControlsTimer = setTimeout(() => {
-        if (!customControlsBar) return;
-        customControlsBar.classList.add('hidden');
-        closeQualityMenu();
-        const pc = document.getElementById('player-container');
-        if (pc) pc.classList.add('cursor-hidden');
+        hideControls();
       }, 3000);
     }
 
-    function onPlayerActivity() {
+    function onPlayerActivity(e) {
       if (isNativeControlsOnly()) return;
+      if (e && e.type === 'touchstart' && e.target === clickShield) return;
+      if (Date.now() - lastShieldHideTime < 450) return;
       showControls();
       scheduleHideControls();
     }
@@ -2294,6 +2438,14 @@
     }
 
     function processAndLoadSource(src, type, initialTime = 0, autoPlay = true) {
+      // Si el anfitrión ya está reproduciendo su archivo local activo, no reemplazarlo por el aviso remoto
+      if (type === 'local' && isHost && activeLocalBlobUrl && src === activeLocalFileName) {
+        const existingMedia = document.getElementById('player-container')?.querySelector('video, audio');
+        if (existingMedia && existingMedia.src === activeLocalBlobUrl) {
+          return;
+        }
+      }
+
       destroyCurrentPlayers();
       activeType = type;
       isCCOn = false;
@@ -2307,7 +2459,7 @@
 
       // Mostrar controles propios por defecto para youtube, vimeo, html5, audio y drive nativo
       if (controlsBar) {
-        if (type === 'embed') {
+        if (type === 'embed' || type === 'local') {
           controlsBar.style.display = 'none';
           controlsBar.style.visibility = 'hidden';
           controlsBar.style.pointerEvents = 'none';
@@ -2321,7 +2473,7 @@
 
       // Escudo de clics sobre el área del video
       if (clickShield) {
-        if (type === 'embed') {
+        if (type === 'embed' || type === 'local') {
           clickShield.style.display = 'none';
         } else {
           clickShield.style.display = 'block';
@@ -2425,17 +2577,43 @@
           }
         }
 
-        const isYTReadyNow = typeof window.YT !== 'undefined' && typeof window.YT.Player === 'function';
-
-        if (isYTReadyNow) {
+        if (window.YT && typeof window.YT.Player === 'function') {
+          isYTReady = true;
           instantiateYTPlayer();
         } else {
-          createYouTubeFallbackIframe(videoId, initialTime, autoPlay, playerContainer, controlsBar);
-          pendingYTInit = () => {
-            if (activeType === 'youtube') {
-              instantiateYTPlayer();
-            }
+          let ytInitialized = false;
+          const startYTOnce = () => {
+            if (ytInitialized || activeType !== 'youtube') return;
+            ytInitialized = true;
+            clearYTReadyPoll();
+            pendingYTInit = null;
+            instantiateYTPlayer();
           };
+
+          pendingYTInit = startYTOnce;
+
+          const pollStartedAt = Date.now();
+          clearYTReadyPoll();
+          ytReadyPollInterval = setInterval(() => {
+            if (ytInitialized || activeType !== 'youtube') {
+              clearYTReadyPoll();
+              return;
+            }
+            if (window.YT && typeof window.YT.Player === 'function') {
+              isYTReady = true;
+              startYTOnce();
+              return;
+            }
+            if (Date.now() - pollStartedAt >= 4000) {
+              clearYTReadyPoll();
+              pendingYTInit = null;
+              if (!ytInitialized && activeType === 'youtube') {
+                ytInitialized = true;
+                console.warn('[YouTube API] La API no respondió en 4s, usando fallback iframe.');
+                createYouTubeFallbackIframe(videoId, initialTime, autoPlay, playerContainer, controlsBar);
+              }
+            }
+          }, 150);
         }
       }
       // 2. VIMEO
@@ -2568,7 +2746,30 @@
           clickShield.style.display = 'none';
         }
       }
-      // 5. HTML5 / AUDIO / ARCHIVO LOCAL
+      // 5. ARCHIVO LOCAL DEL ANFITRIÓN
+      else if (type === 'local') {
+        const localNotice = document.createElement('div');
+        localNotice.id = 'local-file-notice';
+        localNotice.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--text);max-width:440px;z-index:10;';
+        localNotice.innerHTML = `
+          <svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="2.5"/>
+            <polygon points="10 9 16 12 10 15 10 9" fill="var(--primary)" stroke="none"/>
+          </svg>
+          <p style="font-size:0.98rem;font-weight:600;line-height:1.45;">El anfitrión está reproduciendo un archivo local de su dispositivo</p>
+        `;
+        playerContainer.insertBefore(localNotice, controlsBar);
+
+        if (controlsBar) {
+          controlsBar.style.display = 'none';
+          controlsBar.style.visibility = 'hidden';
+          controlsBar.style.pointerEvents = 'none';
+        }
+        if (clickShield) {
+          clickShield.style.display = 'none';
+        }
+      }
+      // 6. HTML5 / AUDIO
       else {
         const media = document.createElement(type === 'audio' ? 'audio' : 'video');
         media.controls = false;
@@ -2601,8 +2802,9 @@
     // CONTROLADORES DE EVENTOS DE NUESTROS BOTONES (Soporte Táctil y Click)
     // ==========================================
 
-    // Play / Pausa Alternado (Solo Anfitrión)
-    addTapListener(btnPlayPause, () => {
+    // Play / Pausa Alternado (Control exclusivo desde #ctrl-play-pause y solo Anfitrión)
+    addTapListener(btnPlayPause, (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
       if (!isHost) {
         showDiscreetToast('Solo el anfitrión puede controlar la reproducción.');
         return;
@@ -2611,6 +2813,7 @@
     });
 
     function togglePlayPause() {
+      if (!isHost) return;
       const playing = document.getElementById('icon-pause').style.display !== 'none';
       const actionType = playing ? 'pause' : 'play';
       const currentTime = getCurrentPlaybackTime();
@@ -2977,14 +3180,21 @@
       btnFullscreen.addEventListener('click', toggleUniversalFullscreen);
     }
 
-    // Escudo de clics sobre el área del video
+    // Escudo de clics sobre el área del video: solo muestra u oculta la barra de controles (nunca pausa ni reproduce)
     if (clickShield) {
       addTapListener(clickShield, () => {
-        if (!isHost) {
-          showDiscreetToast('Solo el anfitrión puede controlar la reproducción.');
-          return;
+        if (isNativeControlsOnly() || !customControlsBar) return;
+        const isHidden =
+          customControlsBar.classList.contains('hidden') ||
+          customControlsBar.style.display === 'none' ||
+          customControlsBar.style.visibility === 'hidden';
+        if (isHidden) {
+          showControls();
+          scheduleHideControls();
+        } else {
+          lastShieldHideTime = Date.now();
+          hideControls();
         }
-        togglePlayPause();
       });
     }
 
@@ -3241,9 +3451,12 @@
         renderUsersList();
       };
 
+      socket.off('users-updated');
+      socket.off('room-users-update');
       socket.on('users-updated', handleUsersUpdated);
       socket.on('room-users-update', handleUsersUpdated);
 
+      socket.off('user-speaking-update');
       socket.on('user-speaking-update', ({ socketId, username, speaking }) => {
         if (!connectedUsers[socketId]) {
           connectedUsers[socketId] = { socketId, username, speaking: false };
