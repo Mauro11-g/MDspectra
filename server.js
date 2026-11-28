@@ -5,7 +5,11 @@ const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' } });
+const io = new Server(server, {
+  cors: { origin: '*' },
+  pingTimeout: 60000,
+  pingInterval: 25000
+});
 
 app.use(express.static('public'));
 
@@ -244,7 +248,122 @@ app.get('/api/metadata', async (req, res) => {
   }
 });
 
-// Ruta de streaming con soporte Range y seguimiento de redirecciones para Google Drive
+// Utilidades para conservar cookies y resolver confirmación HTML de Google Drive
+function mergeCookies(cookieMap, setCookieHeader) {
+  if (!setCookieHeader) return;
+  const list = Array.isArray(setCookieHeader) ? setCookieHeader : [setCookieHeader];
+  for (const raw of list) {
+    const pair = String(raw).split(';')[0].trim();
+    const eqIdx = pair.indexOf('=');
+    if (eqIdx > 0) {
+      const name = pair.slice(0, eqIdx).trim();
+      const value = pair.slice(eqIdx + 1).trim();
+      cookieMap.set(name, value);
+    }
+  }
+}
+
+function serializeCookies(cookieMap) {
+  return Array.from(cookieMap.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
+function parseDriveConfirmUrl(html, fileId, baseUrl, cookieMap) {
+  if (!html) return null;
+
+  // 1. Buscar formulario de confirmación de descarga (drive.usercontent.google.com / /uc)
+  const formMatch = html.match(/<form\b[^>]*id=["']download-form["'][^>]*>([\s\S]*?)<\/form>/i)
+    || html.match(/<form\b[^>]*action=["']([^"']*(?:download|\/uc)[^"']*)["'][^>]*>([\s\S]*?)<\/form>/i);
+
+  if (formMatch) {
+    const fullForm = formMatch[0];
+    const actionAttr = fullForm.match(/\baction=["']([^"']+)["']/i);
+    const rawAction = actionAttr ? decodeHtmlEntities(actionAttr[1]) : 'https://drive.usercontent.google.com/download';
+    try {
+      const confirmUrl = new URL(rawAction, baseUrl);
+      const inputRegex = /<input\b[^>]*>/gi;
+      let inputTag;
+      let foundParam = false;
+      while ((inputTag = inputRegex.exec(fullForm)) !== null) {
+        const nameMatch = inputTag[0].match(/\bname=["']([^"']+)["']/i);
+        const valueMatch = inputTag[0].match(/\bvalue=["']([^"']*)["']/i);
+        if (nameMatch && valueMatch) {
+          confirmUrl.searchParams.set(decodeHtmlEntities(nameMatch[1]), decodeHtmlEntities(valueMatch[1]));
+          foundParam = true;
+        }
+      }
+      if (!confirmUrl.searchParams.get('id')) {
+        confirmUrl.searchParams.set('id', fileId);
+      }
+      if (!confirmUrl.searchParams.get('export')) {
+        confirmUrl.searchParams.set('export', 'download');
+      }
+      if (foundParam && (confirmUrl.searchParams.get('uuid') || confirmUrl.searchParams.get('confirm'))) {
+        return confirmUrl.toString();
+      }
+    } catch (e) {}
+  }
+
+  // 2. Buscar enlace directo con confirm= y/o uuid= en el HTML
+  const hrefMatch = html.match(/href=["']([^"']*(?:confirm=|uuid=)[^"']*)["']/i);
+  if (hrefMatch && hrefMatch[1]) {
+    try {
+      const linkUrl = new URL(decodeHtmlEntities(hrefMatch[1]), baseUrl);
+      if (linkUrl.searchParams.get('confirm') || linkUrl.searchParams.get('uuid')) {
+        return linkUrl.toString();
+      }
+    } catch (e) {}
+  }
+
+  // 3. Extraer tokens confirm y uuid sueltos del HTML o cookies download_warning_*
+  const confirmMatch = html.match(/name=["']confirm["'][^>]*value=["']([^"']+)["']/i)
+    || html.match(/value=["']([^"']+)["'][^>]*name=["']confirm["']/i)
+    || html.match(/[?&]confirm=([a-zA-Z0-9_-]+)/i);
+  const uuidMatch = html.match(/name=["']uuid["'][^>]*value=["']([^"']+)["']/i)
+    || html.match(/value=["']([^"']+)["'][^>]*name=["']uuid["']/i)
+    || html.match(/[?&]uuid=([a-zA-Z0-9_-]+)/i);
+
+  let confirmToken = confirmMatch ? decodeHtmlEntities(confirmMatch[1]) : null;
+  const uuidToken = uuidMatch ? decodeHtmlEntities(uuidMatch[1]) : null;
+
+  if (!confirmToken && cookieMap) {
+    for (const [k, v] of cookieMap.entries()) {
+      if (k.startsWith('download_warning')) {
+        confirmToken = v;
+        break;
+      }
+    }
+  }
+
+  if (uuidToken || (confirmToken && confirmToken !== 't')) {
+    const confirmUrl = new URL('https://drive.usercontent.google.com/download');
+    confirmUrl.searchParams.set('id', fileId);
+    confirmUrl.searchParams.set('export', 'download');
+    confirmUrl.searchParams.set('confirm', confirmToken || 't');
+    if (uuidToken) {
+      confirmUrl.searchParams.set('uuid', uuidToken);
+    }
+    return confirmUrl.toString();
+  }
+
+  return null;
+}
+
+function inferDriveVideoContentType(headers) {
+  const ct = (headers['content-type'] || '').toLowerCase();
+  if (ct.startsWith('video/') || ct.startsWith('audio/')) {
+    return headers['content-type'];
+  }
+  const disp = headers['content-disposition'] || '';
+  if (/\.webm(?=["';\s]|$)/i.test(disp)) return 'video/webm';
+  if (/\.og[gv](?=["';\s]|$)/i.test(disp)) return 'video/ogg';
+  if (/\.mov(?=["';\s]|$)/i.test(disp)) return 'video/quicktime';
+  if (/\.mp3(?=["';\s]|$)/i.test(disp)) return 'audio/mpeg';
+  return 'video/mp4';
+}
+
+// Ruta de streaming con soporte Range, cookies, redirecciones HTTP/HTTPS y confirmación HTML para Google Drive
 app.get('/api/drive-stream/:fileId', (req, res) => {
   const { fileId } = req.params;
   if (!fileId || !/^[a-zA-Z0-9_-]+$/.test(fileId)) {
@@ -252,10 +371,28 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
   }
 
   const initialUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
+  const cookieMap = new Map();
+  let activeUpstreamReq = null;
+  let clientClosed = false;
 
-  function fetchStream(targetUrl, redirectCount = 0) {
+  req.on('close', () => {
+    clientClosed = true;
+    if (activeUpstreamReq) {
+      activeUpstreamReq.destroy();
+    }
+  });
+
+  function fetchStream(targetUrl, redirectCount = 0, hasParsedConfirmHtml = false) {
+    if (clientClosed || res.headersSent) return;
     if (redirectCount > 5) {
       return res.status(502).send('Demasiadas redirecciones en Google Drive.');
+    }
+
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(targetUrl);
+    } catch (err) {
+      return res.status(400).send('URL de Google Drive no válida.');
     }
 
     const headers = {
@@ -263,56 +400,117 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
       'Accept': '*/*'
     };
 
+    const cookieHeader = serializeCookies(cookieMap);
+    if (cookieHeader) {
+      headers['Cookie'] = cookieHeader;
+    }
+
     if (req.headers.range) {
       headers['Range'] = req.headers.range;
     }
 
-    const request = https.get(targetUrl, { headers }, (response) => {
-      // Manejar redirecciones (301, 302, 303, 307, 308)
-      if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
+    const client = parsedUrl.protocol === 'http:' ? http : https;
+    const request = client.get(targetUrl, { headers }, (response) => {
+      if (clientClosed) {
         response.resume();
-        let redirectUrl = response.headers.location;
-        if (redirectUrl.startsWith('/')) {
-          const parsed = new URL(targetUrl);
-          redirectUrl = `${parsed.protocol}//${parsed.host}${redirectUrl}`;
-        }
-        return fetchStream(redirectUrl, redirectCount + 1);
+        return;
       }
 
-      const contentType = response.headers['content-type'] || '';
-      // Si Drive devuelve error HTTP o página HTML de advertencia/antivirus en vez de video
-      if (response.statusCode >= 400 || (contentType.includes('text/html') && !req.headers.range)) {
-        return res.status(response.statusCode >= 400 ? response.statusCode : 502).send('Stream no disponible.');
+      mergeCookies(cookieMap, response.headers['set-cookie']);
+
+      // Manejar redirecciones HTTP/HTTPS (301, 302, 303, 307, 308) conservando cookies
+      if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
+        response.resume();
+        let redirectUrl;
+        try {
+          redirectUrl = new URL(response.headers.location, targetUrl).toString();
+        } catch (err) {
+          return res.status(502).send('Redirección inválida en Google Drive.');
+        }
+        return fetchStream(redirectUrl, redirectCount + 1, hasParsedConfirmHtml);
+      }
+
+      const contentType = (response.headers['content-type'] || '').toLowerCase();
+
+      if (response.statusCode >= 400) {
+        response.resume();
+        return res.status(response.statusCode).send('Stream no disponible.');
+      }
+
+      // Si Drive devuelve HTML (pantalla de confirmación/antivirus) en vez de video/* o application/octet-stream
+      if (contentType.includes('text/html')) {
+        if (hasParsedConfirmHtml) {
+          response.resume();
+          return res.status(502).send('Stream no disponible tras confirmación.');
+        }
+
+        const chunks = [];
+        let totalBytes = 0;
+        const maxHtmlBytes = 262144;
+
+        response.on('data', (chunk) => {
+          totalBytes += chunk.length;
+          if (totalBytes <= maxHtmlBytes) {
+            chunks.push(chunk);
+          } else {
+            const remaining = maxHtmlBytes - (totalBytes - chunk.length);
+            if (remaining > 0) chunks.push(chunk.subarray(0, remaining));
+            response.destroy();
+          }
+        });
+
+        const handleHtmlDone = () => {
+          if (clientClosed || res.headersSent) return;
+          const html = Buffer.concat(chunks).toString('utf8');
+          const confirmUrl = parseDriveConfirmUrl(html, fileId, targetUrl, cookieMap);
+          if (confirmUrl) {
+            return fetchStream(confirmUrl, redirectCount + 1, true);
+          }
+          return res.status(502).send('Stream de Google Drive no disponible.');
+        };
+
+        response.on('end', handleHtmlDone);
+        response.on('close', () => {
+          if (!res.headersSent && totalBytes >= maxHtmlBytes) {
+            handleHtmlDone();
+          }
+        });
+        response.on('error', () => {
+          if (!res.headersSent) {
+            res.status(502).send('Error leyendo confirmación de Google Drive.');
+          }
+        });
+        return;
       }
 
       res.status(response.statusCode);
 
-      const forwardHeaders = ['content-range', 'content-length', 'content-type', 'accept-ranges'];
+      const forwardHeaders = ['content-range', 'content-length', 'accept-ranges', 'etag', 'last-modified'];
       forwardHeaders.forEach(h => {
         if (response.headers[h]) {
           res.setHeader(h, response.headers[h]);
         }
       });
-      if (!response.headers['content-type']) {
-        res.setHeader('Content-Type', 'video/mp4');
+      if (!response.headers['accept-ranges']) {
+        res.setHeader('Accept-Ranges', 'bytes');
       }
+      res.setHeader('Content-Type', inferDriveVideoContentType(response.headers));
 
       response.pipe(res);
     });
 
+    activeUpstreamReq = request;
+
     request.on('error', (err) => {
+      if (clientClosed) return;
       console.error('[Drive Stream Error]', err);
       if (!res.headersSent) {
         res.status(500).send('Error al transmitir video de Google Drive.');
       }
     });
-
-    req.on('close', () => {
-      request.destroy();
-    });
   }
 
-  fetchStream(initialUrl);
+  fetchStream(initialUrl, 0, false);
 });
 
 // Almacenamiento de salas en memoria
@@ -344,6 +542,7 @@ io.on('connection', (socket) => {
 
   // 2. Unirse a una sala específica
   socket.on('join-room', ({ roomId, username, roomName }) => {
+    if (!roomId) return;
     socket.join(roomId);
     socket.data = { roomId, username };
 
@@ -361,18 +560,37 @@ io.on('connection', (socket) => {
         queue: [],
         usersCount: 0,
         users: {},
+        pendingDisconnects: {},
         hostId: socket.id
       };
-    } else if (!rooms[roomId].hostId || (rooms[roomId].users && !rooms[roomId].users[rooms[roomId].hostId])) {
-      rooms[roomId].hostId = socket.id;
+    }
+
+    const room = rooms[roomId];
+    if (!room.users) room.users = {};
+    if (!room.pendingDisconnects) room.pendingDisconnects = {};
+
+    // Si el mismo usuario se reconecta dentro del margen de tolerancia de 8 segundos, cancelar salida y restaurar rol silenciosamente
+    let isSilentReconnect = false;
+    const pending = username ? room.pendingDisconnects[username] : null;
+    if (pending) {
+      clearTimeout(pending.timer);
+      delete room.pendingDisconnects[username];
+      isSilentReconnect = true;
+
+      if (pending.oldSocketId && room.users[pending.oldSocketId] && pending.oldSocketId !== socket.id) {
+        delete room.users[pending.oldSocketId];
+      }
+      if (pending.wasHost || room.hostId === pending.oldSocketId) {
+        room.hostId = socket.id;
+      }
+    } else if (!room.hostId || !room.users[room.hostId]) {
+      room.hostId = socket.id;
     }
 
     // Registrar usuario en la lista de miembros sin duplicar conteo ni aviso si ya está en la sala con el mismo socket
-    if (!rooms[roomId].users) rooms[roomId].users = {};
-    const alreadyInRoom = Boolean(rooms[roomId].users[socket.id]);
-    rooms[roomId].users[socket.id] = { socketId: socket.id, username, isHost: socket.id === rooms[roomId].hostId };
-    rooms[roomId].usersCount = Object.keys(rooms[roomId].users).length;
-    const room = rooms[roomId];
+    const alreadyInRoom = Boolean(room.users[socket.id]);
+    room.users[socket.id] = { socketId: socket.id, username, isHost: socket.id === room.hostId };
+    room.usersCount = Object.keys(room.users).length;
 
     // Calcular desfase de tiempo si hay video en reproducción
     let currentCalculatedTime = room.currentTime;
@@ -396,7 +614,7 @@ io.on('connection', (socket) => {
       isHost: socket.id === room.hostId
     });
 
-    if (!alreadyInRoom) {
+    if (!alreadyInRoom && !isSilentReconnect) {
       io.to(roomId).emit('chat-message', {
         user: 'Sistema',
         text: `${username} ingresó a la sala.`
@@ -404,9 +622,9 @@ io.on('connection', (socket) => {
     }
 
     // Emitir lista de usuarios actualizada a toda la sala
-    const userList = Object.values(rooms[roomId].users || {}).map(u => ({
+    const userList = Object.values(room.users || {}).map(u => ({
       ...u,
-      isHost: u.socketId === rooms[roomId].hostId
+      isHost: u.socketId === room.hostId
     }));
     io.to(roomId).emit('room-users-update', userList);
     io.to(roomId).emit('users-updated', userList);
@@ -564,37 +782,57 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('chat-message', { user: username, text });
   });
 
-  // 9. Desconexión de usuarios
+  // 9. Desconexión de usuarios (con margen de tolerancia de 8 segundos para reconexiones en segundo plano)
   socket.on('disconnect', () => {
     const { roomId, username } = socket.data || {};
-    if (roomId && rooms[roomId]) {
-      // Eliminar usuario de la lista de miembros
-      if (rooms[roomId].users) {
-        delete rooms[roomId].users[socket.id];
-      }
-      rooms[roomId].usersCount = Object.keys(rooms[roomId].users || {}).length;
+    if (!roomId || !rooms[roomId]) return;
 
-      // Si el anfitrión se desconecta, transferir liderazgo al siguiente usuario
-      if (rooms[roomId].hostId === socket.id) {
-        const remainingUsers = Object.keys(rooms[roomId].users || {});
+    const room = rooms[roomId];
+    if (!room.pendingDisconnects) room.pendingDisconnects = {};
+
+    const oldSocketId = socket.id;
+    const pendingKey = username || oldSocketId;
+    const wasHost = room.hostId === oldSocketId;
+
+    if (room.pendingDisconnects[pendingKey]?.timer) {
+      clearTimeout(room.pendingDisconnects[pendingKey].timer);
+    }
+
+    const timer = setTimeout(() => {
+      const currentRoom = rooms[roomId];
+      if (!currentRoom) return;
+
+      const pendingEntry = currentRoom.pendingDisconnects?.[pendingKey];
+      if (!pendingEntry || pendingEntry.oldSocketId !== oldSocketId) return;
+      delete currentRoom.pendingDisconnects[pendingKey];
+
+      // Eliminar usuario de la lista de miembros
+      if (currentRoom.users && currentRoom.users[oldSocketId]) {
+        delete currentRoom.users[oldSocketId];
+      }
+      currentRoom.usersCount = Object.keys(currentRoom.users || {}).length;
+
+      // Si el anfitrión se desconecta definitivamente, transferir liderazgo al siguiente usuario
+      if (currentRoom.hostId === oldSocketId) {
+        const remainingUsers = Object.keys(currentRoom.users || {});
         if (remainingUsers.length > 0) {
-          rooms[roomId].hostId = remainingUsers[0];
-          if (rooms[roomId].users[rooms[roomId].hostId]) {
-            rooms[roomId].users[rooms[roomId].hostId].isHost = true;
+          currentRoom.hostId = remainingUsers[0];
+          if (currentRoom.users[currentRoom.hostId]) {
+            currentRoom.users[currentRoom.hostId].isHost = true;
           }
-          io.to(roomId).emit('host-changed', { hostId: rooms[roomId].hostId });
+          io.to(roomId).emit('host-changed', { hostId: currentRoom.hostId });
           io.to(roomId).emit('chat-message', {
             user: 'Sistema',
-            text: `${rooms[roomId].users[rooms[roomId].hostId]?.username || 'Un usuario'} es ahora el anfitrión de la sala.`
+            text: `${currentRoom.users[currentRoom.hostId]?.username || 'Un usuario'} es ahora el anfitrión de la sala.`
           });
         } else {
-          rooms[roomId].hostId = null;
+          currentRoom.hostId = null;
         }
       }
 
-      const userList = Object.values(rooms[roomId].users || {}).map(u => ({
+      const userList = Object.values(currentRoom.users || {}).map(u => ({
         ...u,
-        isHost: u.socketId === rooms[roomId].hostId
+        isHost: u.socketId === currentRoom.hostId
       }));
       io.to(roomId).emit('room-users-update', userList);
       io.to(roomId).emit('users-updated', userList);
@@ -605,7 +843,7 @@ io.on('connection', (socket) => {
       });
 
       // Si la sala queda vacía tras un tiempo, se puede limpiar o conservar
-      if (rooms[roomId].usersCount === 0) {
+      if (currentRoom.usersCount === 0) {
         setTimeout(() => {
           if (rooms[roomId] && rooms[roomId].usersCount === 0) {
             delete rooms[roomId];
@@ -615,7 +853,14 @@ io.on('connection', (socket) => {
       }
 
       broadcastRoomsList();
-    }
+    }, 8000);
+
+    room.pendingDisconnects[pendingKey] = {
+      timer,
+      oldSocketId,
+      wasHost,
+      username
+    };
   });
 });
 

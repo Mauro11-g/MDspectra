@@ -632,7 +632,7 @@
       }
     }
 
-    /* Contenedor y recorte visual de barras de YouTube */
+    /* Contenedor de YouTube sin recorte que desplace subtítulos */
     .yt-crop-wrapper {
       position: relative;
       width: 100%;
@@ -644,10 +644,10 @@
     .yt-crop-wrapper iframe,
     .yt-crop-wrapper #yt-player {
       position: absolute;
-      top: -12%;
+      top: 0;
       left: 0;
       width: 100%;
-      height: 124%;
+      height: 100%;
       border: none;
       pointer-events: none;
       transform: translateZ(0);
@@ -1336,7 +1336,13 @@
   </div>
 
   <script>
-    const socket = typeof io !== 'undefined' ? io() : null;
+    const socket = typeof io !== 'undefined'
+      ? io({
+          transports: ['websocket', 'polling'],
+          reconnection: true,
+          reconnectionDelay: 1000
+        })
+      : null;
     let username = localStorage.getItem('mdspectra_username');
     
     if (!username) {
@@ -1354,8 +1360,8 @@
     let isYTReady = typeof window.YT !== 'undefined' && typeof window.YT.Player === 'function';
     let pendingYTInit = null;
     let ytReadyPollInterval = null;
-    let activeLocalBlobUrl = null;
-    let activeLocalFileName = null;
+    let currentLocalBlobUrl = null;
+    let currentLocalFileName = null;
     let lastJoinedSocketId = null;
     let hasPendingInitialJoin = false;
 
@@ -1363,6 +1369,17 @@
       if (ytReadyPollInterval) {
         clearInterval(ytReadyPollInterval);
         ytReadyPollInterval = null;
+      }
+    }
+
+    function ensureYouTubeIframeAPI() {
+      if (window.YT && typeof window.YT.Player === 'function') return;
+      const existingScript = document.querySelector('script[src*="youtube.com/iframe_api"]');
+      if (!existingScript) {
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        tag.async = true;
+        document.head.appendChild(tag);
       }
     }
 
@@ -1505,7 +1522,17 @@
 
           if (state.sourceType === 'local') {
             showActiveControlsMode();
-            processAndLoadSource(state.videoSource || 'Archivo local', 'local', state.currentTime || 0, !!state.isPlaying);
+            if (currentLocalBlobUrl) {
+              const existingMedia = document.getElementById('player-container')?.querySelector('video, audio');
+              if (existingMedia && existingMedia.src === currentLocalBlobUrl) {
+                showControls();
+              } else {
+                const localMediaType = activeType === 'audio' ? 'audio' : 'html5';
+                processAndLoadSource(currentLocalBlobUrl, localMediaType, state.currentTime || 0, !!state.isPlaying);
+              }
+            } else {
+              processAndLoadSource(state.videoSource || 'Archivo local', 'local', state.currentTime || 0, !!state.isPlaying);
+            }
           } else if (state.videoSource && state.sourceType !== 'none') {
             showActiveControlsMode();
             // Autoplay automático al entrar a una sala en curso en el segundo exacto
@@ -1570,6 +1597,11 @@
         socket.off('source-changed');
         socket.on('source-changed', ({ source, sourceType }) => {
           showActiveControlsMode();
+          // Si soy quien seleccionó el archivo local, mantener reproduciendo currentLocalBlobUrl con controles propios
+          if (sourceType === 'local' && currentLocalBlobUrl) {
+            showControls();
+            return;
+          }
           processAndLoadSource(source, sourceType, 0, true);
         });
 
@@ -1826,18 +1858,19 @@
       }
       const file = e.target.files[0];
       if (file) {
-        if (activeLocalBlobUrl) {
-          try { URL.revokeObjectURL(activeLocalBlobUrl); } catch (err) {}
+        if (currentLocalBlobUrl) {
+          try { URL.revokeObjectURL(currentLocalBlobUrl); } catch (err) {}
         }
         const localBlob = URL.createObjectURL(file);
-        activeLocalBlobUrl = localBlob;
-        activeLocalFileName = file.name;
+        currentLocalBlobUrl = localBlob;
+        currentLocalFileName = file.name;
         const type = file.type.startsWith('audio') ? 'audio' : 'html5';
         const title = file.name;
         
         showActiveControlsMode();
         processAndLoadSource(localBlob, type, 0, true);
         if (socket) socket.emit('change-source', { source: file.name, sourceType: 'local', title, thumbnail: null });
+        e.target.value = '';
       }
     });
 
@@ -2438,12 +2471,23 @@
     }
 
     function processAndLoadSource(src, type, initialTime = 0, autoPlay = true) {
-      // Si el anfitrión ya está reproduciendo su archivo local activo, no reemplazarlo por el aviso remoto
-      if (type === 'local' && isHost && activeLocalBlobUrl && src === activeLocalFileName) {
+      // Si es archivo local y yo tengo currentLocalBlobUrl activo, no destruir ni reemplazar el reproductor local
+      if (type === 'local' && currentLocalBlobUrl) {
         const existingMedia = document.getElementById('player-container')?.querySelector('video, audio');
-        if (existingMedia && existingMedia.src === activeLocalBlobUrl) {
+        if (existingMedia && existingMedia.src === currentLocalBlobUrl) {
+          showControls();
           return;
         }
+      }
+
+      // Al cargar cualquier otra fuente externa, limpiar currentLocalBlobUrl
+      const isLoadingCurrentLocalBlob = Boolean(currentLocalBlobUrl && src === currentLocalBlobUrl);
+      if (type !== 'local' && !isLoadingCurrentLocalBlob) {
+        if (currentLocalBlobUrl) {
+          try { URL.revokeObjectURL(currentLocalBlobUrl); } catch (err) {}
+        }
+        currentLocalBlobUrl = null;
+        currentLocalFileName = null;
       }
 
       destroyCurrentPlayers();
@@ -2521,9 +2565,12 @@
                 autoplay: autoPlay ? 1 : 0,
                 start: Math.floor(initialTime),
                 controls: 0,
+                disablekb: 1,
+                fs: 0,
+                iv_load_policy: 3,
                 modestbranding: 1,
-                playsinline: 1,
                 rel: 0,
+                playsinline: 1,
                 origin: window.location.origin
               },
               events: {
@@ -2572,8 +2619,7 @@
             });
           } catch (err) {
             ytPlayer = null;
-            console.warn('Error al instanciar YT.Player, usando fallback seguro con iframe directo:', err);
-            createYouTubeFallbackIframe(videoId, initialTime, autoPlay, playerContainer, controlsBar);
+            console.error('[YouTube API] Error al instanciar YT.Player:', err);
           }
         }
 
@@ -2581,6 +2627,7 @@
           isYTReady = true;
           instantiateYTPlayer();
         } else {
+          ensureYouTubeIframeAPI();
           let ytInitialized = false;
           const startYTOnce = () => {
             if (ytInitialized || activeType !== 'youtube') return;
@@ -2592,7 +2639,6 @@
 
           pendingYTInit = startYTOnce;
 
-          const pollStartedAt = Date.now();
           clearYTReadyPoll();
           ytReadyPollInterval = setInterval(() => {
             if (ytInitialized || activeType !== 'youtube') {
@@ -2602,16 +2648,6 @@
             if (window.YT && typeof window.YT.Player === 'function') {
               isYTReady = true;
               startYTOnce();
-              return;
-            }
-            if (Date.now() - pollStartedAt >= 4000) {
-              clearYTReadyPoll();
-              pendingYTInit = null;
-              if (!ytInitialized && activeType === 'youtube') {
-                ytInitialized = true;
-                console.warn('[YouTube API] La API no respondió en 4s, usando fallback iframe.');
-                createYouTubeFallbackIframe(videoId, initialTime, autoPlay, playerContainer, controlsBar);
-              }
             }
           }, 150);
         }
@@ -2683,21 +2719,37 @@
           showDiscreetToast('Reproduciendo mediante visor embebido de Google Drive.');
         }
 
+        // Mantener #custom-controls visible mientras carga el stream nativo de Google Drive
+        if (controlsBar) {
+          controlsBar.style.display = 'flex';
+          controlsBar.style.visibility = 'visible';
+          controlsBar.style.pointerEvents = 'auto';
+          controlsBar.classList.remove('hidden');
+        }
+        if (clickShield) {
+          clickShield.style.display = 'block';
+        }
+
         const video = document.createElement('video');
         video.id = 'drive-video';
         video.controls = false;
+        video.preload = 'auto';
         video.setAttribute('playsinline', '');
         video.setAttribute('webkit-playsinline', '');
         video.src = `/api/drive-stream/${driveId}`;
 
         if (initialTime > 0) {
-          video.currentTime = initialTime;
+          const applyInitialTime = () => {
+            try { video.currentTime = initialTime; } catch (e) {}
+          };
+          video.addEventListener('loadedmetadata', applyInitialTime, { once: true });
+          try { video.currentTime = initialTime; } catch (e) {}
         }
         playerContainer.insertBefore(video, controlsBar);
 
         let hasFallenBack = false;
         video.addEventListener('error', () => {
-          if (!hasFallenBack) {
+          if (!hasFallenBack && video.isConnected && activeType === 'drive') {
             hasFallenBack = true;
             fallbackToDriveIframe();
           }
@@ -3446,6 +3498,9 @@
             ...u,
             speaking: !!prevSpeaking[u.socketId]
           };
+          if (u.isHost) {
+            currentHostId = u.socketId;
+          }
         });
 
         renderUsersList();
