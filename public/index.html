@@ -1907,8 +1907,63 @@
       localPeers = {};
       localPeerIceQueues = {};
       pendingViewerRequests.clear();
+      if (activeLocalCaptureStream) {
+        // Solo se detienen las pistas de video; las de audio pertenecen al nodo de destino reutilizable
+        // y el AudioContext global se mantiene vivo.
+        try { activeLocalCaptureStream.getVideoTracks().forEach(t => t.stop()); } catch (e) {}
+      }
       activeLocalCaptureStream = null;
       hostCaptureUnsupported = false;
+    }
+
+    // Construye un MediaStream con video (captureStream) + audio (Web Audio API) fiable
+    async function buildReliableLocalStream(videoEl) {
+      if (!videoEl) return null;
+      if (videoEl._reliableStreamPromise) return videoEl._reliableStreamPromise;
+
+      videoEl._reliableStreamPromise = (async () => {
+        // Esperar a que los decodificadores estén activos
+        if (!(videoEl.readyState >= 2 && !videoEl.paused)) {
+          await new Promise(resolve => {
+            const done = () => {
+              videoEl.removeEventListener('playing', done);
+              videoEl.removeEventListener('loadeddata', onLoaded);
+              resolve();
+            };
+            const onLoaded = () => { if (videoEl.readyState >= 2) done(); };
+            videoEl.addEventListener('playing', done);
+            videoEl.addEventListener('loadeddata', onLoaded);
+            if (videoEl.readyState >= 2 && !videoEl.paused) done();
+          });
+        }
+
+        const rawStream = videoEl.captureStream ? videoEl.captureStream() : (videoEl.mozCaptureStream ? videoEl.mozCaptureStream() : null);
+        if (!rawStream) return null;
+
+        window.localAudioCtx = window.localAudioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        await window.localAudioCtx.resume().catch(() => {});
+
+        if (!videoEl._mediaSourceNode) {
+          videoEl._mediaSourceNode = window.localAudioCtx.createMediaElementSource(videoEl);
+          videoEl._mediaDestNode = window.localAudioCtx.createMediaStreamDestination();
+          videoEl._mediaSourceNode.connect(window.localAudioCtx.destination); // el anfitrión sigue escuchando
+          videoEl._mediaSourceNode.connect(videoEl._mediaDestNode);           // envío a WebRTC
+        }
+
+        return new MediaStream([
+          ...rawStream.getVideoTracks(),
+          ...videoEl._mediaDestNode.stream.getAudioTracks()
+        ]);
+      })();
+
+      try {
+        return await videoEl._reliableStreamPromise;
+      } catch (err) {
+        console.warn('[WebRTC Local] Error en buildReliableLocalStream:', err);
+        return null;
+      } finally {
+        videoEl._reliableStreamPromise = null;
+      }
     }
 
     function captureHostLocalStream(media) {
@@ -1938,12 +1993,17 @@
       if (!activeLocalCaptureStream) {
         const localMedia = document.getElementById('player-container')?.querySelector('video, audio');
         if (localMedia && localMedia.src === currentLocalBlobUrl) {
-          const captured = captureHostLocalStream(localMedia);
-          if (!captured && typeof localMedia.captureStream !== 'function' && typeof localMedia.mozCaptureStream !== 'function') {
+          if (typeof localMedia.captureStream !== 'function' && typeof localMedia.mozCaptureStream !== 'function') {
             hostCaptureUnsupported = true;
             socket.emit('local-stream-unavailable', { targetId: viewerId });
             return;
           }
+          if (localMedia.readyState < 2 || localMedia.paused) {
+            // Aún no hay decodificadores activos: se atiende cuando arranque la reproducción
+            pendingViewerRequests.add(viewerId);
+            return;
+          }
+          const captured = await buildReliableLocalStream(localMedia);
           if (captured && captured.getTracks().length > 0) {
             activeLocalCaptureStream = captured;
           }
@@ -1965,9 +2025,11 @@
         localPeers[viewerId] = pc;
         localPeerIceQueues[viewerId] = [];
 
-        activeLocalCaptureStream.getTracks().forEach(track => {
-          pc.addTrack(track, activeLocalCaptureStream);
+        const combinedStream = activeLocalCaptureStream;
+        combinedStream.getTracks().forEach(track => {
+          pc.addTrack(track, combinedStream);
         });
+        console.log(`[WebRTC Host] Pistas enviadas: video=${combinedStream.getVideoTracks().length}, audio=${combinedStream.getAudioTracks().length}`);
 
         pc.onicecandidate = (event) => {
           if (event.candidate && socket) {
@@ -3003,30 +3065,36 @@
               const remoteVideo = document.getElementById('remote-local-video');
               if (!remoteVideo) return;
 
-              let remoteStream = event.streams && event.streams[0];
-              if (!remoteStream) {
-                if (!remoteVideo.srcObject) {
-                  remoteVideo.srcObject = new MediaStream();
-                }
-                remoteVideo.srcObject.addTrack(event.track);
-                remoteStream = remoteVideo.srcObject;
-              } else if (remoteVideo.srcObject !== remoteStream) {
-                remoteVideo.srcObject = remoteStream;
+              pc._remoteStream = pc._remoteStream || new MediaStream();
+              if (!pc._remoteStream.getTracks().includes(event.track)) {
+                pc._remoteStream.addTrack(event.track);
+              }
+              if (remoteVideo.srcObject !== pc._remoteStream) {
+                remoteVideo.srcObject = pc._remoteStream;
               }
 
               const statusEl = document.getElementById('local-stream-status');
               if (statusEl) statusEl.remove();
 
-              const playPromise = remoteVideo.play();
-              if (playPromise !== undefined) {
-                playPromise.catch(() => {
-                  remoteVideo.muted = true;
-                  isMuted = true;
-                  setMuteIcon(true);
-                  remoteVideo.play().catch(err => console.warn('[WebRTC Local Autoplay]', err));
-                  showUnmuteBanner();
-                });
-              }
+              (async () => {
+                try {
+                  remoteVideo.muted = false;
+                  remoteVideo.volume = 1;
+                  isMuted = false;
+                  setMuteIcon(false);
+                  await remoteVideo.play();
+                } catch (err) {
+                  if (err && err.name === 'NotAllowedError') {
+                    remoteVideo.muted = true;
+                    isMuted = true;
+                    setMuteIcon(true);
+                    try { await remoteVideo.play(); } catch (e) { console.warn('[WebRTC Local Autoplay]', e); }
+                    showUnmuteBanner();
+                  } else {
+                    console.warn('[WebRTC Local Play]', err);
+                  }
+                }
+              })();
             };
 
             await pc.setRemoteDescription(new RTCSessionDescription(offer));
@@ -3591,7 +3659,7 @@
     // ---- Banner de Muted Autoplay Fallback ----
     function showUnmuteBanner() {
       if (!unmuteBanner) return;
-      unmuteBanner.textContent = '🔊 Haz clic aquí para activar el sonido';
+      unmuteBanner.textContent = '🔊 Toca aquí para activar el sonido';
       unmuteBanner.style.display = 'flex';
 
       function onUserInteractToUnmute(e) {
@@ -3624,6 +3692,7 @@
           const media = document.getElementById('player-container')?.querySelector('video, audio');
           if (media) {
             media.muted = false;
+            media.volume = 1;
             media.play().catch(() => {});
           }
         }
@@ -4324,18 +4393,18 @@
 
         if (isLoadingCurrentLocalBlob) {
           let hasStartedLocalBroadcast = false;
-          const tryStartLocalBroadcast = () => {
-            if (!isHost || !currentLocalBlobUrl || media.src !== currentLocalBlobUrl) return;
-            const stream = captureHostLocalStream(media);
-            if (!stream) {
-              if (!hasStartedLocalBroadcast) {
-                hasStartedLocalBroadcast = true;
-                hostCaptureUnsupported = true;
-                if (socket) socket.emit('local-stream-unavailable', {});
-              }
+          const tryStartLocalBroadcast = async () => {
+            if (hasStartedLocalBroadcast || !isHost || !currentLocalBlobUrl || media.src !== currentLocalBlobUrl) return;
+            if (typeof media.captureStream !== 'function' && typeof media.mozCaptureStream !== 'function') {
+              hasStartedLocalBroadcast = true;
+              hostCaptureUnsupported = true;
+              if (socket) socket.emit('local-stream-unavailable', {});
               return;
             }
-            if (stream.getTracks().length === 0) return;
+            if (media.readyState < 2 || media.paused) return;
+            const stream = await buildReliableLocalStream(media);
+            if (!stream || stream.getTracks().length === 0) return;
+            if (hasStartedLocalBroadcast || !isHost || media.src !== currentLocalBlobUrl) return;
 
             activeLocalCaptureStream = stream;
             if (!hasStartedLocalBroadcast) {
