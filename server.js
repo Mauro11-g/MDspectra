@@ -886,7 +886,7 @@ app.get('/api/drive-stream/:fileId', (req, res) => {
   fetchStream(primaryUrl, 0, false);
 });
 
-// Función auxiliar para emitir la lista de salas públicas
+// Función auxiliar para emitir la lista de salas activas (sin exponer contraseñas)
 function broadcastRoomsList() {
   const roomList = Object.keys(rooms).map(id => {
     const r = rooms[id];
@@ -898,7 +898,8 @@ function broadcastRoomsList() {
       videoTitle: r.videoTitle || 'Sin contenido activo',
       videoThumbnail: r.videoThumbnail || null,
       sourceType: r.sourceType,
-      isPlaying: r.isPlaying
+      isPlaying: r.isPlaying,
+      isPrivate: Boolean(r.isPrivate)
     };
   });
   io.emit('rooms-list-updated', roomList);
@@ -911,12 +912,31 @@ io.on('connection', (socket) => {
   });
 
   // 2. Unirse a una sala específica
-  socket.on('join-room', ({ roomId, username, roomName, isCreator } = {}) => {
+  socket.on('join-room', ({ roomId, username, roomName, isCreator, password } = {}) => {
     if (!roomId) return;
     if (!rooms[roomId] && !isCreator) {
       socket.emit('room-not-found', { roomId });
       return;
     }
+
+    const existingRoom = rooms[roomId];
+    if (existingRoom && existingRoom.isPrivate === true) {
+      const isAlreadyMember = Boolean(existingRoom.users && existingRoom.users[socket.id]);
+      const isPendingReconnect = Boolean(username && existingRoom.pendingDisconnects && existingRoom.pendingDisconnects[username]);
+      const isCurrentHost = socket.id === existingRoom.hostId;
+      if (!isCurrentHost && !isAlreadyMember && !isPendingReconnect) {
+        const providedPassword = typeof password === 'string' ? password.trim() : '';
+        if (!providedPassword || providedPassword !== existingRoom.password) {
+          socket.emit('room-password-required', {
+            roomId,
+            roomName: existingRoom.name,
+            invalid: Boolean(providedPassword)
+          });
+          return;
+        }
+      }
+    }
+
     socket.join(roomId);
     socket.data = { roomId, username };
 
@@ -936,7 +956,9 @@ io.on('connection', (socket) => {
         usersCount: 0,
         users: {},
         pendingDisconnects: {},
-        hostId: socket.id
+        hostId: socket.id,
+        isPrivate: false,
+        password: ''
       };
     }
 
@@ -974,7 +996,7 @@ io.on('connection', (socket) => {
       currentCalculatedTime += elapsed;
     }
 
-    // Enviar estado de la sala al usuario que entra o solicita resincronización (sin exponer driveAccessToken)
+    // Enviar estado de la sala al usuario que entra o solicita resincronización (sin exponer driveAccessToken ni password)
     const publicQueue = (room.queue || []).map(({ driveAccessToken, accessToken, ...rest }) => rest);
     socket.emit('sync-state', {
       roomId: room.id,
@@ -987,7 +1009,8 @@ io.on('connection', (socket) => {
       isPlaying: room.isPlaying,
       queue: publicQueue,
       hostId: room.hostId,
-      isHost: socket.id === room.hostId
+      isHost: socket.id === room.hostId,
+      isPrivate: Boolean(room.isPrivate)
     });
 
     if (!alreadyInRoom && !isSilentReconnect) {
@@ -1007,6 +1030,47 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('users-updated', userList);
 
     broadcastRoomsList();
+  });
+
+  // 2b. Actualizar privacidad de la sala (Solo Host)
+  socket.on('update-room-privacy', ({ isPrivate, password } = {}) => {
+    const roomId = socket.data ? socket.data.roomId : null;
+    if (!roomId || !rooms[roomId]) return;
+    const room = rooms[roomId];
+
+    if (socket.id !== room.hostId) {
+      socket.emit('action-denied', { message: 'Solo el anfitrión puede cambiar la privacidad de la sala.' });
+      return;
+    }
+
+    const nextPrivate = Boolean(isPrivate);
+    const cleanedPassword = typeof password === 'string' ? password.trim() : '';
+
+    if (nextPrivate) {
+      const finalPassword = cleanedPassword || room.password || '';
+      if (!finalPassword) {
+        socket.emit('action-denied', { message: 'Debes definir una contraseña para hacer privada la sala.' });
+        return;
+      }
+      room.isPrivate = true;
+      room.password = finalPassword;
+    } else {
+      room.isPrivate = false;
+      room.password = '';
+    }
+
+    broadcastRoomsList();
+    io.to(roomId).emit('room-privacy-updated', {
+      roomId,
+      isPrivate: room.isPrivate
+    });
+    io.to(roomId).emit('chat-message', {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      user: 'Sistema',
+      text: room.isPrivate
+        ? 'La sala ahora es privada (requiere contraseña para ingresar).'
+        : 'La sala ahora es pública.'
+    });
   });
 
   // 3. Cambiar fuente de video activa (Solo Host)
@@ -1115,11 +1179,12 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (!action || !['play', 'pause', 'seek'].includes(action.type)) return;
+    const actionType = action?.type || action?.action;
+    if (!action || !['play', 'pause', 'seek'].includes(actionType)) return;
 
-    if (action.type === 'play') {
+    if (actionType === 'play') {
       rooms[roomId].isPlaying = true;
-    } else if (action.type === 'pause') {
+    } else if (actionType === 'pause') {
       rooms[roomId].isPlaying = false;
     }
 
@@ -1128,7 +1193,7 @@ io.on('connection', (socket) => {
     }
     rooms[roomId].lastUpdated = Date.now();
 
-    socket.to(roomId).emit('apply-action', action);
+    socket.to(roomId).emit('apply-action', { ...action, type: actionType, action: actionType });
     broadcastRoomsList();
   });
 

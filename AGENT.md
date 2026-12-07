@@ -36,9 +36,12 @@ mdspectra-app/
 | Event Name | Direction | Payload / Description |
 | :--- | :--- | :--- |
 | `get-rooms` | Client ➔ Server | Requests active rooms list. |
-| `rooms-list-updated` | Server ➔ Client | Sends updated list of rooms `[{ id, name, usersCount, videoTitle, videoThumbnail, sourceType }]`. |
-| `join-room` | Client ➔ Server | `{ roomId, username, roomName, isCreator }`. Joins a room; if the room does not exist and `!isCreator`, server emits `room-not-found { roomId }`. |
-| `sync-state` | Server ➔ Client | `{ roomName, videoSource, videoTitle, videoThumbnail, sourceType, currentTime, isPlaying, queue, hostId, isHost }`. Initial state for joiners. |
+| `rooms-list-updated` | Server ➔ Client | Sends updated list of rooms `[{ id, name, usersCount, videoTitle, videoThumbnail, sourceType, isPrivate }]` (passwords are never exposed). |
+| `join-room` | Client ➔ Server | `{ roomId, username, roomName, isCreator, password? }`. Joins a room; emits `room-not-found { roomId }` if missing and `!isCreator`, or `room-password-required { roomId, roomName, invalid }` if private and password is missing/incorrect (skipped for host, existing members, and grace-period reconnects). |
+| `update-room-privacy` | Client ➔ Server | `{ isPrivate: boolean, password?: string }`. (Host only). Updates room privacy, clears password when public, broadcasts `rooms-list-updated` and `room-privacy-updated`. |
+| `room-privacy-updated` | Server ➔ Client | `{ roomId, isPrivate }`. Broadcasts privacy changes to room members. |
+| `room-password-required` | Server ➔ Client | `{ roomId, roomName, invalid }`. Prompts joining client for the room password. |
+| `sync-state` | Server ➔ Client | `{ roomId, roomName, videoSource, videoTitle, videoThumbnail, sourceType, currentTime, isPlaying, queue, hostId, isHost, isPrivate }`. Initial state for joiners. |
 | `room-users-update` | Server ➔ Client | Sends updated list of users in the room `[{ socketId, username, isHost }]`. |
 | `users-updated` | Server ➔ Client | Alias broadcast of user list for client synchronization. |
 
@@ -82,12 +85,11 @@ mdspectra-app/
 
 ## 5. UI/UX Design System Guidelines
 
-1. **Theme**: Dark Glassmorphism.
-   - Background Base: `#08080c`
-   - Primary Accent: Indigo `#6366f1` / `#4f46e5`
-   - Success Accent: Emerald `#10b981`
-   - Cyan Accent: `#06b6d4`
-   - Card Panel Background: `rgba(22, 22, 30, 0.65)` with `backdrop-filter: blur(20px)`
+1. **Global Personalization (Themes & Fonts)**:
+   - Managed from the Lobby-only settings gear (`localStorage` keys `mdspectra_theme` and `mdspectra_font`) using global CSS variables (`--bg-primary`, `--bg-secondary`, `--bg-card`, `--accent`, `--accent-hover`, `--accent-glow`).
+   - Themes: **Negro puro** (`black`: `#000000` base, `#0a0a0a` / `#121212` surfaces, high-contrast white/violet accent), **Rosa** (`pink`: `#0d060a` base, `#f43f8e` / `#ec4899` accents), and **Rojo** (`red`: `#0d0505` base, `#ef4444` / `#dc2626` accents).
+   - Fonts (Google Fonts): `Plus Jakarta Sans`, `Outfit`, `Space Grotesk`, `JetBrains Mono`.
+   - Brand mark: Original minimalist prism + synchronized spectrum waves SVG used in headers and as a dynamic theme-aware SVG favicon.
 2. **Iconography**: Clean SVG icons only. Avoid raw text emoji icons in UI controls.
 3. **Mobile Resilience**:
    - Universal full-screen fallback using vendor prefixes (`webkitRequestFullscreen`, `webkitEnterFullscreen`).

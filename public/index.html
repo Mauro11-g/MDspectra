@@ -4,13 +4,50 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MDSpectra — Watch & Listen Together</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="favicon.svg">
 
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#6366f1">
+  <meta id="theme-color-meta" name="theme-color" content="#000000">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    (function initMDSpectraAppearanceEarly() {
+      const THEMES = {
+        black: { bg: '#000000', surface: '#121212', accent: '#7c3aed', mid: '#c4b5fd', stroke: 'rgba(255,255,255,0.18)' },
+        pink:  { bg: '#0d060a', surface: '#1b0d15', accent: '#f43f8e', mid: '#fbcfe8', stroke: 'rgba(244,63,142,0.34)' },
+        red:   { bg: '#0d0505', surface: '#1b0b0b', accent: '#ef4444', mid: '#fecaca', stroke: 'rgba(239,68,68,0.34)' }
+      };
+      const VALID_FONTS = ['Plus Jakarta Sans', 'Outfit', 'Space Grotesk', 'JetBrains Mono'];
+
+      window.__mdspectraUpdateFavicon = function(themeId) {
+        const t = THEMES[themeId] || THEMES.black;
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${t.surface}"/><stop offset="100%" stop-color="${t.bg}"/></linearGradient><linearGradient id="p" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="${t.mid}"/><stop offset="100%" stop-color="${t.accent}"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="${t.stroke}" stroke-width="2"/><line x1="9" y1="32" x2="20" y2="32" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.9"/><path d="M20 16 L40 32 L20 48 Z" fill="url(#p)" fill-opacity="0.24" stroke="url(#p)" stroke-width="2.6" stroke-linejoin="round"/><path d="M20 16 L29 32 L20 48" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round"/><path d="M43.5 26.2 A8 8 0 0 1 43.5 37.8" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/><path d="M48.2 21.8 A14 14 0 0 1 48.2 42.2" fill="none" stroke="${t.mid}" stroke-width="2.6" stroke-linecap="round"/><path d="M53 17.5 A20 20 0 0 1 53 46.5" fill="none" stroke="${t.accent}" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+        const link = document.getElementById('dynamic-favicon');
+        if (link) link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+        const meta = document.getElementById('theme-color-meta');
+        if (meta) meta.setAttribute('content', t.bg);
+      };
+
+      let savedTheme = 'black';
+      let savedFont = 'Plus Jakarta Sans';
+      try {
+        const t = localStorage.getItem('mdspectra_theme');
+        if (t && THEMES[t]) savedTheme = t;
+        const f = localStorage.getItem('mdspectra_font');
+        if (f && VALID_FONTS.includes(f)) savedFont = f;
+      } catch (e) {}
+
+      document.documentElement.dataset.theme = savedTheme;
+      document.documentElement.dataset.font = savedFont;
+      if (!('switch' in HTMLInputElement.prototype)) {
+        document.documentElement.classList.add('no-native-switch');
+      }
+      window.__mdspectraUpdateFavicon(savedTheme);
+    })();
+  </script>
   
   <!-- SDKs y APIs -->
   <script src="/socket.io/socket.io.js"></script>
@@ -20,43 +57,132 @@
   <script src="https://apis.google.com/js/api.js" async defer></script>
 
   <style>
-    :root {
-      --bg-dark: #08080c;
-      --card-bg: rgba(22, 22, 30, 0.65);
-      --card-border: rgba(255, 255, 255, 0.08);
-      --primary: #6366f1;
-      --primary-hover: #4f46e5;
-      --primary-glow: rgba(99, 102, 241, 0.35);
+    :root,
+    html[data-theme="black"] {
+      color-scheme: dark;
+      --bg-primary: #000000;
+      --bg-secondary: #0a0a0a;
+      --bg-card: rgba(18, 18, 18, 0.88);
+      --bg-elevated: rgba(14, 14, 14, 0.96);
+      --header-bg: rgba(10, 10, 10, 0.84);
+      --card-border: rgba(255, 255, 255, 0.11);
+      --accent: #7c3aed;
+      --accent-hover: #6d28d9;
+      --accent-secondary: #c4b5fd;
+      --accent-light: #ede9fe;
+      --accent-glow: rgba(139, 92, 246, 0.36);
+      --accent-rgb: 139, 92, 246;
+      --bg-glow-1: rgba(255, 255, 255, 0.045);
+      --bg-glow-2: rgba(139, 92, 246, 0.11);
+      --bubble-own-bg: linear-gradient(135deg, #6d28d9, #8b5cf6);
       --emerald: #10b981;
-      --text: #f3f4f6;
-      --text-muted: #9ca3af;
+      --text: #f5f5f7;
+      --text-muted: #a1a1aa;
+      --font-app: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+
+      /* Alias heredados vinculados a las variables de tema */
+      --bg-dark: var(--bg-primary);
+      --card-bg: var(--bg-card);
+      --primary: var(--accent);
+      --primary-hover: var(--accent-hover);
+      --primary-glow: var(--accent-glow);
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    html[data-theme="pink"] {
+      --bg-primary: #0d060a;
+      --bg-secondary: #160a11;
+      --bg-card: rgba(27, 13, 21, 0.82);
+      --bg-elevated: rgba(22, 10, 17, 0.96);
+      --header-bg: rgba(16, 7, 12, 0.84);
+      --card-border: rgba(244, 63, 142, 0.2);
+      --accent: #f43f8e;
+      --accent-hover: #ec4899;
+      --accent-secondary: #fb7185;
+      --accent-light: #fbcfe8;
+      --accent-glow: rgba(244, 63, 142, 0.38);
+      --accent-rgb: 244, 63, 142;
+      --bg-glow-1: rgba(244, 63, 142, 0.15);
+      --bg-glow-2: rgba(236, 72, 153, 0.09);
+      --bubble-own-bg: linear-gradient(135deg, #db2777, #f43f8e);
+      --text: #fdf2f8;
+      --text-muted: #c8a2b6;
+    }
+
+    html[data-theme="red"] {
+      --bg-primary: #0d0505;
+      --bg-secondary: #170909;
+      --bg-card: rgba(27, 11, 11, 0.82);
+      --bg-elevated: rgba(22, 9, 9, 0.96);
+      --header-bg: rgba(16, 6, 6, 0.84);
+      --card-border: rgba(239, 68, 68, 0.2);
+      --accent: #ef4444;
+      --accent-hover: #dc2626;
+      --accent-secondary: #f87171;
+      --accent-light: #fecaca;
+      --accent-glow: rgba(239, 68, 68, 0.38);
+      --accent-rgb: 239, 68, 68;
+      --bg-glow-1: rgba(239, 68, 68, 0.15);
+      --bg-glow-2: rgba(220, 38, 38, 0.09);
+      --bubble-own-bg: linear-gradient(135deg, #dc2626, #ef4444);
+      --text: #fef2f2;
+      --text-muted: #c9a3a3;
+    }
+
+    html[data-font="Plus Jakarta Sans"] { --font-app: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+    html[data-font="Outfit"] { --font-app: 'Outfit', system-ui, -apple-system, sans-serif; }
+    html[data-font="Space Grotesk"] { --font-app: 'Space Grotesk', system-ui, -apple-system, sans-serif; }
+    html[data-font="JetBrains Mono"] { --font-app: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-app); }
     
     body { 
       display: flex; 
       flex-direction: column; 
       min-height: 100vh; 
       min-height: 100dvh; 
-      background: var(--bg-dark); 
+      background: var(--bg-primary); 
       background-image: 
-        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
-        radial-gradient(at 100% 100%, rgba(168, 85, 247, 0.08) 0px, transparent 50%);
+        radial-gradient(at 0% 0%, var(--bg-glow-1) 0px, transparent 52%),
+        radial-gradient(at 100% 100%, var(--bg-glow-2) 0px, transparent 52%);
       color: var(--text); 
       overflow-x: hidden;
     }
 
     header {
       height: 65px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid var(--card-border); background: rgba(10, 10, 15, 0.7); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--card-border); background: var(--header-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
       position: sticky; top: 0; z-index: 100;
     }
 
-    .brand { font-weight: 700; font-size: 1.2rem; color: #fff; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
-    .brand-dot { width: 10px; height: 10px; background: var(--primary); border-radius: 50%; box-shadow: 0 0 12px var(--primary); }
+    .brand { font-weight: 700; font-size: 1.2rem; color: #fff; letter-spacing: -0.5px; display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+    .brand-icon { width: 38px; height: 38px; display: block; flex-shrink: 0; filter: drop-shadow(0 0 10px var(--accent-glow)); }
+    .brand-wordmark { display: inline-flex; align-items: baseline; gap: 1px; font-size: 1.18rem; letter-spacing: -0.02em; line-height: 1; }
+    .brand-md { font-weight: 500; color: var(--text-muted); }
+    .brand-spectra { font-weight: 800; color: #fff; }
+    .brand-dot { width: 7px; height: 7px; margin-left: 3px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 10px var(--accent); align-self: center; }
 
     .header-actions { display: flex; gap: 10px; align-items: center; }
+    .btn-header-icon {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+    .btn-header-icon:hover {
+      background: rgba(var(--accent-rgb), 0.16);
+      border-color: rgba(var(--accent-rgb), 0.45);
+      color: #fff;
+    }
+    .btn-header-icon[hidden] { display: none !important; }
 
     /* Botones */
     .btn { padding: 10px 18px; border-radius: 10px; border: none; font-weight: 600; font-size: 0.88rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; white-space: nowrap; }
@@ -114,13 +240,27 @@
     }
 
     .room-card:hover {
-      border-color: rgba(99, 102, 241, 0.4);
+      border-color: rgba(var(--accent-rgb), 0.45);
       transform: translateY(-3px);
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
     }
 
     .room-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .room-card-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
     .room-card-title { font-weight: 700; font-size: 1.05rem; color: #fff; }
+    .room-private-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--accent-light);
+      background: rgba(var(--accent-rgb), 0.18);
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      padding: 2px 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
     .live-indicator { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--emerald); font-weight: 600; flex-shrink: 0; }
     .live-dot { width: 8px; height: 8px; background: var(--emerald); border-radius: 50%; box-shadow: 0 0 8px var(--emerald); }
 
@@ -130,8 +270,8 @@
       height: 140px;
       border-radius: 10px;
       overflow: hidden;
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.24) 0%, rgba(15, 15, 24, 0.92) 55%, rgba(6, 182, 212, 0.16) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.24) 0%, var(--bg-secondary) 58%, rgba(var(--accent-rgb), 0.1) 100%);
+      border: 1px solid var(--card-border);
       flex-shrink: 0;
     }
     .room-card-thumb {
@@ -148,8 +288,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.26) 0%, rgba(20, 20, 32, 0.92) 55%, rgba(6, 182, 212, 0.18) 100%);
-      color: rgba(165, 180, 252, 0.75);
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.26) 0%, var(--bg-secondary) 58%, rgba(var(--accent-rgb), 0.12) 100%);
+      color: var(--accent-light);
     }
 
     .room-card-info { font-size: 0.85rem; color: var(--text-muted); display: flex; flex-direction: column; gap: 6px; }
@@ -191,9 +331,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.28), rgba(6, 182, 212, 0.16));
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      color: rgba(165, 180, 252, 0.85);
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.28), rgba(var(--accent-rgb), 0.1));
+      border: 1px solid var(--card-border);
+      color: var(--accent-light);
     }
     .queue-item-meta {
       min-width: 0;
@@ -442,7 +582,7 @@
       right: 0;
       bottom: 0;
       width: 260px;
-      background: rgba(14, 14, 20, 0.92);
+      background: var(--bg-elevated);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       border-left: 1px solid var(--card-border);
@@ -748,7 +888,7 @@
       bottom: 0;
       left: 0;
       right: 0;
-      background: linear-gradient(180deg, transparent 0%, rgba(8, 8, 12, 0.95) 100%);
+      background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.94) 100%);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       padding: 12px 16px;
@@ -761,7 +901,7 @@
       opacity: 1;
       transition: opacity 0.35s ease, visibility 0.35s ease;
       visibility: visible;
-      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
     }
     #custom-controls.hidden,
     .custom-controls-overlay.hidden {
@@ -836,10 +976,10 @@
       min-width: 175px;
       max-height: 240px;
       overflow-y: auto;
-      background: rgba(15, 15, 22, 0.95);
+      background: var(--bg-elevated);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--card-border);
       border-radius: 12px;
       padding: 6px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
@@ -898,9 +1038,9 @@
     }
     .quality-option.active,
     .quality-option[aria-checked="true"] {
-      color: var(--primary);
+      color: var(--accent-light);
       font-weight: 700;
-      background: rgba(99, 102, 241, 0.14);
+      background: rgba(var(--accent-rgb), 0.18);
     }
     .quality-option.active::before,
     .quality-option[aria-checked="true"]::before {
@@ -927,10 +1067,10 @@
       top: 10px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(99,102,241,0.18);
-      border: 1px solid rgba(99,102,241,0.35);
+      background: rgba(var(--accent-rgb), 0.2);
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
       backdrop-filter: blur(10px);
-      color: var(--text-muted);
+      color: var(--text);
       font-size: 0.75rem;
       padding: 6px 14px;
       border-radius: 20px;
@@ -963,7 +1103,7 @@
     .progress-bar {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, var(--primary), #06b6d4);
+      background: linear-gradient(90deg, var(--accent), var(--accent-secondary));
       border-radius: 4px;
       position: relative;
       transition: width 0.1s linear;
@@ -1014,10 +1154,10 @@
       bottom: 24px;
       left: 50%;
       transform: translateX(-50%) translateY(20px);
-      background: rgba(22, 22, 30, 0.95);
+      background: var(--bg-elevated);
       backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #fff;
+      border: 1px solid var(--card-border);
+      color: var(--text);
       padding: 10px 18px;
       border-radius: 12px;
       font-size: 0.84rem;
@@ -1042,10 +1182,10 @@
       left: 16px;
       max-width: min(360px, 85%);
       z-index: 99999;
-      background: rgba(12, 12, 18, 0.92);
+      background: var(--bg-elevated);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(99, 102, 241, 0.45);
+      border: 1px solid rgba(var(--accent-rgb), 0.45);
       border-radius: 12px;
       padding: 10px 14px;
       color: #fff;
@@ -1065,9 +1205,9 @@
       display: block;
     }
     .host-badge {
-      background: rgba(99, 102, 241, 0.25);
-      border: 1px solid rgba(99, 102, 241, 0.45);
-      color: #a5b4fc;
+      background: rgba(var(--accent-rgb), 0.24);
+      border: 1px solid rgba(var(--accent-rgb), 0.48);
+      color: var(--accent-light);
       font-size: 0.65rem;
       font-weight: 700;
       padding: 1px 6px;
@@ -1100,12 +1240,16 @@
       padding: 0;
       border: 1px solid var(--card-border);
       border-radius: 18px;
-      background: rgba(16, 16, 24, 0.94);
+      background: var(--bg-elevated);
       backdrop-filter: blur(22px);
       -webkit-backdrop-filter: blur(22px);
       color: var(--text);
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
       overflow: hidden;
+    }
+    dialog.wizard-dialog.compact-dialog {
+      width: min(440px, calc(100vw - 24px));
+      max-width: 440px;
     }
     dialog.wizard-dialog[open] {
       display: flex;
@@ -1147,9 +1291,9 @@
     .wizard-step-pill {
       font-size: 0.72rem;
       font-weight: 700;
-      color: #a5b4fc;
-      background: rgba(99, 102, 241, 0.18);
-      border: 1px solid rgba(99, 102, 241, 0.35);
+      color: var(--accent-light);
+      background: rgba(var(--accent-rgb), 0.18);
+      border: 1px solid rgba(var(--accent-rgb), 0.38);
       padding: 3px 9px;
       border-radius: 999px;
       white-space: nowrap;
@@ -1244,8 +1388,8 @@
     }
     .platform-card:hover,
     .platform-card:focus-visible {
-      background: rgba(99, 102, 241, 0.12);
-      border-color: rgba(99, 102, 241, 0.5);
+      background: rgba(var(--accent-rgb), 0.14);
+      border-color: rgba(var(--accent-rgb), 0.52);
       transform: translateY(-1px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       outline: none;
@@ -1275,9 +1419,9 @@
       color: #34d399;
     }
     .platform-icon-local {
-      background: rgba(99, 102, 241, 0.18);
-      border: 1px solid rgba(99, 102, 241, 0.38);
-      color: #a5b4fc;
+      background: rgba(var(--accent-rgb), 0.18);
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      color: var(--accent-light);
     }
     .platform-card-text {
       flex: 1;
@@ -1337,9 +1481,9 @@
       border-color: rgba(239, 68, 68, 0.3);
     }
     .wizard-status-msg.loading {
-      color: #a5b4fc;
-      background: rgba(99, 102, 241, 0.12);
-      border-color: rgba(99, 102, 241, 0.3);
+      color: var(--accent-light);
+      background: rgba(var(--accent-rgb), 0.14);
+      border-color: rgba(var(--accent-rgb), 0.35);
     }
 
     /* Cuadrícula de resultados de YouTube */
@@ -1370,8 +1514,8 @@
     }
     .yt-result-card:hover,
     .yt-result-card:focus-visible {
-      background: rgba(99, 102, 241, 0.14);
-      border-color: rgba(99, 102, 241, 0.55);
+      background: rgba(var(--accent-rgb), 0.14);
+      border-color: rgba(var(--accent-rgb), 0.55);
       transform: translateY(-2px);
       outline: none;
     }
@@ -1421,8 +1565,8 @@
 
     /* Dropzone de archivo local en el asistente */
     .local-file-dropzone {
-      border: 1.5px dashed rgba(99, 102, 241, 0.45);
-      background: rgba(99, 102, 241, 0.08);
+      border: 1.5px dashed rgba(var(--accent-rgb), 0.45);
+      background: rgba(var(--accent-rgb), 0.08);
       border-radius: 14px;
       padding: 20px 16px;
       display: flex;
@@ -1435,8 +1579,8 @@
       transition: background 0.2s ease, border-color 0.2s ease;
     }
     .local-file-dropzone:hover {
-      background: rgba(99, 102, 241, 0.16);
-      border-color: var(--primary);
+      background: rgba(var(--accent-rgb), 0.16);
+      border-color: var(--accent);
     }
     .local-file-dropzone-title {
       font-size: 0.9rem;
@@ -1477,22 +1621,23 @@
     }
 
     /* ===== Pantalla de carga ===== */
-    #loading-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--bg-dark); background-image: radial-gradient(at 30% 20%, rgba(99,102,241,.22) 0px, transparent 55%), radial-gradient(at 80% 90%, rgba(168,85,247,.16) 0px, transparent 50%); transition: opacity .45s ease, visibility .45s ease; }
+    #loading-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--bg-primary); background-image: radial-gradient(at 30% 20%, var(--bg-glow-1) 0px, transparent 55%), radial-gradient(at 80% 90%, var(--bg-glow-2) 0px, transparent 50%); transition: opacity .45s ease, visibility .45s ease; }
     #loading-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-    .loading-logo-wrap { position: relative; width: 150px; display: flex; align-items: center; justify-content: center; }
-    .loading-logo-wrap::before { content: ''; position: absolute; inset: -26px; border-radius: 50%; background: radial-gradient(circle, rgba(99,102,241,.45), transparent 65%); animation: loadingGlow 2s ease-in-out infinite; }
-    .loading-logo-wrap img { position: relative; width: 150px; height: auto; animation: loadingPulse 2s ease-in-out infinite; }
-    .loading-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.1); border-top-color: var(--primary); animation: loadingSpin .9s linear infinite; }
+    .loading-logo-wrap { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    .loading-logo-wrap::before { content: ''; position: absolute; inset: -30px; border-radius: 50%; background: radial-gradient(circle, var(--accent-glow), transparent 68%); animation: loadingGlow 2s ease-in-out infinite; }
+    .loading-logo-wrap svg { position: relative; width: 76px; height: 76px; animation: loadingPulse 2s ease-in-out infinite; }
+    .loading-logo-wrap .brand-wordmark { position: relative; font-size: 1.45rem; }
+    .loading-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.1); border-top-color: var(--accent); animation: loadingSpin .9s linear infinite; }
     #loading-status { color: var(--text-muted); font-size: .92rem; font-weight: 600; letter-spacing: .01em; min-height: 1.3em; text-align: center; padding: 0 20px; }
-    @keyframes loadingPulse { 0%,100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.07); opacity: 1; } }
+    @keyframes loadingPulse { 0%,100% { transform: scale(1); opacity: .92; } 50% { transform: scale(1.07); opacity: 1; } }
     @keyframes loadingGlow { 0%,100% { opacity: .5; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } }
     @keyframes loadingSpin { to { transform: rotate(360deg); } }
 
     /* ===== Sala no encontrada ===== */
-    #room-not-found { position: fixed; inset: 0; z-index: 2500; display: none; align-items: center; justify-content: center; padding: 20px; background: var(--bg-dark); }
+    #room-not-found { position: fixed; inset: 0; z-index: 2500; display: none; align-items: center; justify-content: center; padding: 20px; background: var(--bg-primary); }
     #room-not-found.show { display: flex; }
     .rnf-card { max-width: 420px; width: 100%; text-align: center; padding: 36px 28px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
-    .rnf-card img { height: 44px; width: auto; }
+    .rnf-card .brand { cursor: default; }
     .rnf-card h2 { font-size: 1.15rem; line-height: 1.4; }
     .rnf-card p { color: var(--text-muted); font-size: .88rem; }
 
@@ -1500,7 +1645,111 @@
     .dest-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid var(--card-border); }
     .dest-toggle[hidden] { display: none; }
     .dest-toggle button { border: none; background: transparent; color: var(--text-muted); padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: .8rem; cursor: pointer; }
-    .dest-toggle button.active { background: var(--primary); color: #fff; }
+    .dest-toggle button.active { background: var(--accent); color: #fff; }
+
+    /* ===== Encabezado de Sala con Código Copiable ===== */
+    .chat-header { gap: 8px; flex-wrap: nowrap; }
+    .room-header-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .room-header-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .room-lock-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(var(--accent-rgb), 0.18);
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      color: var(--accent-light);
+      flex-shrink: 0;
+    }
+    .room-lock-badge[hidden] { display: none !important; }
+    .room-code-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--card-border);
+      border-radius: 999px;
+      padding: 3px 4px 3px 9px;
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    .room-code-pill[hidden] { display: none !important; }
+    .room-code-value {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--accent-light);
+      letter-spacing: 0.03em;
+      user-select: all;
+    }
+    .room-code-copy-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+      flex-shrink: 0;
+    }
+    .room-code-copy-btn:hover {
+      background: var(--accent);
+      color: #fff;
+    }
+    .room-code-copy-btn.copied {
+      background: var(--emerald);
+      color: #fff;
+    }
+
+    /* ===== Botón Tuerca de Ajustes dentro de la Sala ===== */
+    .btn-room-settings {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 10px;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .btn-room-settings[hidden] { display: none !important; }
+    .btn-room-settings.is-private {
+      border-color: rgba(var(--accent-rgb), 0.55);
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent-light);
+    }
+
+    /* ===== Botones -10s / +10s en reproductor ===== */
+    .ctrl-seek-btn {
+      width: 38px;
+      height: 38px;
+    }
+    .ctrl-seek-btn[hidden] { display: none !important; }
+    @media (max-width: 560px) {
+      #custom-controls, .custom-controls-overlay { padding: 10px 10px; gap: 6px; }
+      .controls-row { gap: 6px; }
+      .controls-group-left, .controls-group-right { gap: 5px; }
+      .ctrl-btn { width: 32px; height: 32px; }
+      .ctrl-btn svg { width: 15px; height: 15px; }
+      #ctrl-subtitles { width: 34px !important; }
+      .progress-time { font-size: 0.68rem; white-space: nowrap; }
+    }
 
     /* ===== Chat moderno ===== */
     .msg-row { display: flex; align-items: flex-end; gap: 8px; max-width: 100%; flex-shrink: 0; position: relative; touch-action: pan-y; }
@@ -1512,27 +1761,294 @@
     .msg-meta .msg-name { font-weight: 700; }
     .msg-meta .msg-time { color: var(--text-muted); font-size: .68rem; }
     .msg-bubble { padding: 8px 12px; border-radius: 16px; font-size: .86rem; line-height: 1.45; word-break: break-word; overflow-wrap: anywhere; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.06); border-bottom-left-radius: 4px; color: var(--text); transition: box-shadow .3s, background .3s; }
-    .msg-row.own .msg-bubble { background: linear-gradient(135deg, #6366f1, #8b5cf6); border-color: transparent; border-bottom-left-radius: 16px; border-bottom-right-radius: 4px; color: #fff; }
+    .msg-row.own .msg-bubble { background: var(--bubble-own-bg); border-color: transparent; border-bottom-left-radius: 16px; border-bottom-right-radius: 4px; color: #fff; }
     .msg-bubble.msg-highlight { box-shadow: 0 0 0 2px #fbbf24, 0 0 18px rgba(251,191,36,.5); }
     .msg-quote { display: block; border-left: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.22); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; font-size: .76rem; cursor: pointer; text-align: left; }
-    .msg-row:not(.own) .msg-quote { border-left-color: var(--primary); }
+    .msg-row:not(.own) .msg-quote { border-left-color: var(--accent); }
     .msg-quote b { display: block; font-size: .72rem; opacity: .95; }
     .msg-quote span { display: block; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
-    .msg-reply-btn { opacity: 0; border: none; background: rgba(255,255,255,.08); color: var(--text); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: .95rem; line-height: 1; flex-shrink: 0; align-self: center; transition: opacity .15s; }
+    .msg-reply-btn {
+      opacity: 0;
+      position: relative;
+      border: 1px solid transparent;
+      background: rgba(255,255,255,.08);
+      color: var(--text);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      align-self: center;
+      transition: opacity .15s, background .15s, border-color .15s, color .15s;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .msg-reply-btn::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+    .msg-reply-btn:hover,
+    .msg-reply-btn:focus-visible {
+      opacity: 1;
+      background: rgba(var(--accent-rgb), 0.24);
+      border-color: rgba(var(--accent-rgb), 0.5);
+      color: #fff;
+      outline: none;
+    }
     .msg-row:hover .msg-reply-btn, .msg-row.show-actions .msg-reply-btn { opacity: 1; }
+    @media (max-width: 868px), (hover: none) {
+      .msg-reply-btn { width: 32px; height: 32px; }
+      .msg-reply-btn::after { inset: -7px; }
+    }
     .msg-system { align-self: center; flex-shrink: 0; background: rgba(255,255,255,.05); color: var(--text-muted); font-size: .72rem; padding: 3px 12px; border-radius: 999px; text-align: center; max-width: 90%; }
-    #reply-bar { display: none; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--card-border); background: rgba(99,102,241,.1); font-size: .78rem; flex-shrink: 0; }
+    #reply-bar { display: none; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--card-border); background: rgba(var(--accent-rgb), .12); font-size: .78rem; flex-shrink: 0; }
     #reply-bar.show { display: flex; }
     #reply-bar .reply-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
     #reply-bar .reply-text b { color: var(--text); }
     #reply-bar button { border: none; background: transparent; color: var(--text); font-size: 1.2rem; cursor: pointer; line-height: 1; }
+
+    /* ===== Interruptor Accesible de Privacidad y Campos de Contraseña ===== */
+    .privacy-switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--card-border);
+      cursor: pointer;
+    }
+    .privacy-switch-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .privacy-switch-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .privacy-switch-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+    input[type="checkbox"][switch] {
+      accent-color: var(--accent);
+      margin: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    input[type="checkbox"][switch]:focus-visible {
+      outline: 2.5px solid var(--accent-light);
+      outline-offset: 3px;
+    }
+    html.no-native-switch input[type="checkbox"][switch] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 46px;
+      height: 26px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid var(--card-border);
+      position: relative;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    html.no-native-switch input[type="checkbox"][switch]::before {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+      transition: transform 0.2s ease;
+    }
+    html.no-native-switch input[type="checkbox"][switch]:checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    html.no-native-switch input[type="checkbox"][switch]:checked::before {
+      transform: translateX(20px);
+    }
+
+    .password-field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .password-field-group[hidden] { display: none !important; }
+    .password-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .password-input-wrap .url-input {
+      width: 100%;
+      padding-right: 44px;
+    }
+    .btn-toggle-pw {
+      position: absolute;
+      right: 6px;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .btn-toggle-pw:hover { color: #fff; background: rgba(255,255,255,0.08); }
+
+    .modal-footer-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    /* ===== Panel de Personalización (Temas y Tipografías) ===== */
+    .appearance-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .appearance-section-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+    .theme-options-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .theme-option-card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1.5px solid var(--card-border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      transition: all 0.2s ease;
+    }
+    .theme-option-card:hover {
+      background: rgba(255, 255, 255, 0.08);
+      transform: translateY(-1px);
+    }
+    .theme-option-card.active {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.14);
+      box-shadow: 0 0 0 1px var(--accent), 0 8px 20px rgba(0,0,0,0.35);
+    }
+    .theme-swatch-preview {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.16);
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 5px;
+      position: relative;
+      overflow: hidden;
+    }
+    .theme-swatch-accent {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.85);
+    }
+    .theme-option-name {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #fff;
+      text-align: center;
+    }
+    .font-options-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .font-option-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1.5px solid var(--card-border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: all 0.2s ease;
+    }
+    .font-option-card:hover {
+      background: rgba(255, 255, 255, 0.08);
+      transform: translateY(-1px);
+    }
+    .font-option-card.active {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.14);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .font-option-sample {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .font-option-sub {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    @media (max-width: 440px) {
+      .theme-options-grid { grid-template-columns: 1fr; }
+      .theme-option-card { flex-direction: row; justify-content: flex-start; padding: 10px 12px; }
+      .font-options-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
 
   <!-- PANTALLA DE CARGA INICIAL -->
   <div id="loading-overlay" role="status" aria-live="polite">
-    <div class="loading-logo-wrap"><img src="logotipo.svg" alt="MDSpectra"></div>
+    <div class="loading-logo-wrap">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="mdsp-p-load" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#ffffff"/>
+            <stop offset="55%" style="stop-color:var(--accent-secondary)"/>
+            <stop offset="100%" style="stop-color:var(--accent)"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="60" height="60" rx="16" fill="var(--bg-secondary)" stroke="var(--card-border)" stroke-width="2"/>
+        <line x1="9" y1="32" x2="20" y2="32" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.9"/>
+        <path d="M20 16 L40 32 L20 48 Z" fill="url(#mdsp-p-load)" fill-opacity="0.24" stroke="url(#mdsp-p-load)" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M20 16 L29 32 L20 48" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M43.5 26.2 A8 8 0 0 1 43.5 37.8" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M48.2 21.8 A14 14 0 0 1 48.2 42.2" fill="none" stroke="var(--accent-secondary)" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M53 17.5 A20 20 0 0 1 53 46.5" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-wordmark"><span class="brand-md">MD</span><span class="brand-spectra">SPECTRA</span></span>
+    </div>
     <div class="loading-ring"></div>
     <div id="loading-status">Conectando con MDSpectra...</div>
   </div>
@@ -1540,7 +2056,25 @@
   <!-- SALA NO ENCONTRADA -->
   <div id="room-not-found">
     <div class="rnf-card glass-panel">
-      <img src="logotipo.svg" alt="MDSpectra">
+      <div class="brand" aria-label="MDSpectra">
+        <svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="mdsp-p-rnf" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:#ffffff"/>
+              <stop offset="55%" style="stop-color:var(--accent-secondary)"/>
+              <stop offset="100%" style="stop-color:var(--accent)"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="var(--bg-secondary)" stroke="var(--card-border)" stroke-width="2"/>
+          <line x1="9" y1="32" x2="20" y2="32" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.9"/>
+          <path d="M20 16 L40 32 L20 48 Z" fill="url(#mdsp-p-rnf)" fill-opacity="0.24" stroke="url(#mdsp-p-rnf)" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="M20 16 L29 32 L20 48" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M43.5 26.2 A8 8 0 0 1 43.5 37.8" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M48.2 21.8 A14 14 0 0 1 48.2 42.2" fill="none" stroke="var(--accent-secondary)" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M53 17.5 A20 20 0 0 1 53 46.5" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-wordmark"><span class="brand-md">MD</span><span class="brand-spectra">SPECTRA</span></span>
+      </div>
       <h2>Esta sala ya finalizó o el enlace no es válido</h2>
       <p>Puedes volver al inicio para crear una nueva sala o unirte a otra.</p>
       <button type="button" id="btn-rnf-home" class="btn btn-primary">Volver al inicio</button>
@@ -1549,8 +2083,24 @@
 
   <!-- CABECERA PRINCIPAL -->
   <header>
-    <div class="brand" id="brand-logo" style="cursor: pointer;">
-      <img src="logotipo.svg" alt="MDSpectra Logo" style="height: 48px; width: auto; display: block;">
+    <div class="brand" id="brand-logo" style="cursor: pointer;" aria-label="MDSpectra Inicio">
+      <svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="mdsp-p-hdr" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#ffffff"/>
+            <stop offset="55%" style="stop-color:var(--accent-secondary)"/>
+            <stop offset="100%" style="stop-color:var(--accent)"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="60" height="60" rx="16" fill="var(--bg-secondary)" stroke="var(--card-border)" stroke-width="2"/>
+        <line x1="9" y1="32" x2="20" y2="32" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.9"/>
+        <path d="M20 16 L40 32 L20 48 Z" fill="url(#mdsp-p-hdr)" fill-opacity="0.24" stroke="url(#mdsp-p-hdr)" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M20 16 L29 32 L20 48" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M43.5 26.2 A8 8 0 0 1 43.5 37.8" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M48.2 21.8 A14 14 0 0 1 48.2 42.2" fill="none" stroke="var(--accent-secondary)" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M53 17.5 A20 20 0 0 1 53 46.5" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-wordmark"><span class="brand-md">MD</span><span class="brand-spectra">SPECTRA</span><span class="brand-dot" aria-hidden="true"></span></span>
     </div>
 
     <!-- BOTONES PRINCIPALES DE ENTRADA / ACCIÓN -->
@@ -1572,6 +2122,13 @@
       <button id="btn-create-modal" class="btn btn-primary">
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Crear
+      </button>
+      <!-- Botón de Personalización Global (exclusivo de Inicio/Lobby, esquina superior derecha) -->
+      <button type="button" id="btn-appearance-settings" class="btn-header-icon" title="Personalizar tema y tipografía" aria-label="Personalización global">
+        <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
       </button>
     </div>
   </header>
@@ -1625,10 +2182,6 @@
       <div id="initial-controls" class="controls-bar glass-panel">
         <input type="text" id="video-url" class="url-input" placeholder="Pega el enlace del primer video (YouTube, Vimeo, vimeos.net, MP4...)...">
         <button id="btn-load-initial" class="btn btn-primary">Reproducir Ahora</button>
-        <button type="button" class="btn btn-secondary btn-room-add-media">
-          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Agregar / Cambiar
-        </button>
         <label class="btn btn-secondary" style="cursor: pointer;">
           Archivo local
           <input type="file" id="local-file-picker" accept="video/*,audio/*" style="display: none;">
@@ -1641,13 +2194,15 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 4 15 12 5 20 5 4"/><rect x="19" y="4" width="2" height="16"/></svg>
           Reproducir siguiente
         </button>
+        <button type="button" id="btn-room-settings" class="btn btn-secondary btn-room-settings" title="Ajustes de Sala (Privacidad)" aria-label="Ajustes de Sala" hidden>
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
         <button id="btn-open-queue" class="btn btn-primary">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
           Cola (<span id="queue-count">0</span>)
-        </button>
-        <button type="button" class="btn btn-secondary btn-room-add-media">
-          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Agregar / Cambiar
         </button>
         <button id="btn-share-room" class="btn btn-secondary">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
@@ -1688,6 +2243,24 @@
                 <!-- Icono Pause (oculto por defecto) -->
                 <svg id="icon-pause" xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="display:none;">
                   <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
+                </svg>
+              </button>
+
+              <!-- Retroceder 10 segundos (Solo Anfitrión) -->
+              <button type="button" id="ctrl-rewind-10" class="ctrl-btn ctrl-seek-btn" title="Retroceder 10 segundos" aria-label="Retroceder 10 segundos" hidden>
+                <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                  <path d="M3 3v5h5"/>
+                  <text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.4" font-weight="800" font-family="system-ui, sans-serif">10</text>
+                </svg>
+              </button>
+
+              <!-- Adelantar 10 segundos (Solo Anfitrión) -->
+              <button type="button" id="ctrl-forward-10" class="ctrl-btn ctrl-seek-btn" title="Adelantar 10 segundos" aria-label="Adelantar 10 segundos" hidden>
+                <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-3-6.7L21 8"/>
+                  <path d="M21 3v5h-5"/>
+                  <text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.4" font-weight="800" font-family="system-ui, sans-serif">10</text>
                 </svg>
               </button>
               
@@ -1757,7 +2330,29 @@
     <!-- Contenedor Aislado del Chat Lateral -->
     <div class="chat-sidebar-container">
       <aside class="chat-area glass-panel">
-        <div class="chat-header" id="room-title-header">Chat de la Sala</div>
+        <div class="chat-header">
+          <div class="room-header-title-wrap">
+            <span id="room-lock-badge" class="room-lock-badge" title="Sala privada" aria-label="Sala privada" hidden>
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </span>
+            <span id="room-title-header" class="room-header-title">Chat de la Sala</span>
+          </div>
+          <div id="room-code-pill" class="room-code-pill" title="Código de la sala" hidden>
+            <code id="room-code-value" class="room-code-value"></code>
+            <button type="button" id="btn-copy-room-code" class="room-code-copy-btn" title="Copiar código de sala" aria-label="Copiar código de sala">
+              <svg id="icon-copy-code" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <svg id="icon-copy-code-ok" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
         <div id="chat-messages" class="messages-list"></div>
         <div id="reply-bar"><div class="reply-text" id="reply-bar-text"></div><button type="button" id="reply-bar-cancel" aria-label="Cancelar respuesta">&times;</button></div>
         <form id="chat-form" class="chat-input-wrapper">
@@ -1927,12 +2522,157 @@
       <div style="display: flex; gap: 8px; flex-direction: column;">
         <input type="text" id="queue-url-input" class="url-input" placeholder="Pegar enlace para agregar a la cola...">
         <button id="btn-add-queue" class="btn btn-primary">Agregar a la Cola</button>
-        <button type="button" class="btn btn-secondary btn-room-add-media">+ Buscar en YouTube / Drive / Local</button>
+        <button type="button" class="btn btn-secondary btn-room-add-media">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Buscar en YouTube / Drive / Local
+        </button>
       </div>
       <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 8px;">Videos pendientes:</div>
       <div id="queue-list-container" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto;"></div>
     </div>
   </div>
+
+  <!-- MODAL: PERSONALIZACIÓN GLOBAL (EXCLUSIVO DE INICIO / LOBBY) -->
+  <dialog id="appearance-modal" class="wizard-dialog compact-dialog" closedby="any" aria-labelledby="appearance-modal-title">
+    <div class="wizard-header">
+      <div class="wizard-header-left">
+        <h1 id="appearance-modal-title" class="wizard-title">Personalización</h1>
+      </div>
+      <button type="button" id="btn-close-appearance-modal" class="btn btn-secondary wizard-close-btn" aria-label="Cerrar personalización">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="wizard-body">
+      <div class="appearance-section">
+        <span class="appearance-section-label">Tema de color</span>
+        <div class="theme-options-grid" role="radiogroup" aria-label="Tema de color">
+          <button type="button" class="theme-option-card" data-theme-option="black" role="radio" aria-checked="false">
+            <span class="theme-swatch-preview" style="background: linear-gradient(135deg, #000000 55%, #121212 100%);">
+              <span class="theme-swatch-accent" style="background: #7c3aed;"></span>
+            </span>
+            <span class="theme-option-name">Negro puro</span>
+          </button>
+          <button type="button" class="theme-option-card" data-theme-option="pink" role="radio" aria-checked="false">
+            <span class="theme-swatch-preview" style="background: linear-gradient(135deg, #0d060a 55%, #24101b 100%);">
+              <span class="theme-swatch-accent" style="background: #f43f8e;"></span>
+            </span>
+            <span class="theme-option-name">Rosa</span>
+          </button>
+          <button type="button" class="theme-option-card" data-theme-option="red" role="radio" aria-checked="false">
+            <span class="theme-swatch-preview" style="background: linear-gradient(135deg, #0d0505 55%, #240f0f 100%);">
+              <span class="theme-swatch-accent" style="background: #ef4444;"></span>
+            </span>
+            <span class="theme-option-name">Rojo</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="appearance-section">
+        <span class="appearance-section-label">Tipografía</span>
+        <div class="font-options-grid" role="radiogroup" aria-label="Tipografía de la aplicación">
+          <button type="button" class="font-option-card" data-font-option="Plus Jakarta Sans" role="radio" aria-checked="false">
+            <span class="font-option-sample" style="font-family: 'Plus Jakarta Sans', sans-serif;">Plus Jakarta Sans</span>
+            <span class="font-option-sub">Moderna y equilibrada</span>
+          </button>
+          <button type="button" class="font-option-card" data-font-option="Outfit" role="radio" aria-checked="false">
+            <span class="font-option-sample" style="font-family: 'Outfit', sans-serif;">Outfit</span>
+            <span class="font-option-sub">Geométrica y limpia</span>
+          </button>
+          <button type="button" class="font-option-card" data-font-option="Space Grotesk" role="radio" aria-checked="false">
+            <span class="font-option-sample" style="font-family: 'Space Grotesk', sans-serif;">Space Grotesk</span>
+            <span class="font-option-sub">Editorial y futurista</span>
+          </button>
+          <button type="button" class="font-option-card" data-font-option="JetBrains Mono" role="radio" aria-checked="false">
+            <span class="font-option-sample" style="font-family: 'JetBrains Mono', monospace;">JetBrains Mono</span>
+            <span class="font-option-sub">Técnica monoespaciada</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: AJUSTES DE SALA (PRIVACIDAD - SOLO ANFITRIÓN) -->
+  <dialog id="room-settings-modal" class="wizard-dialog compact-dialog" closedby="any" aria-labelledby="room-settings-title">
+    <div class="wizard-header">
+      <div class="wizard-header-left">
+        <h1 id="room-settings-title" class="wizard-title">Ajustes de Sala</h1>
+      </div>
+      <button type="button" id="btn-close-room-settings" class="btn btn-secondary wizard-close-btn" aria-label="Cerrar ajustes de sala">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="wizard-body">
+      <form id="room-settings-form" style="display: flex; flex-direction: column; gap: 14px;">
+        <label class="privacy-switch-row" for="room-privacy-switch">
+          <span class="privacy-switch-copy">
+            <span class="privacy-switch-title" id="room-privacy-state-label">Sala Pública</span>
+            <span class="privacy-switch-sub" id="room-privacy-state-desc">Cualquier persona puede entrar desde el inicio o con el enlace.</span>
+          </span>
+          <input type="checkbox" id="room-privacy-switch" switch role="switch" aria-label="Hacer sala privada con contraseña">
+        </label>
+
+        <div id="room-password-field" class="password-field-group" hidden>
+          <label for="room-privacy-password" class="wizard-field-label">Contraseña de acceso</label>
+          <div class="password-input-wrap">
+            <input type="password" id="room-privacy-password" class="url-input" placeholder="Escribe una contraseña para la sala..." autocomplete="new-password">
+            <button type="button" id="btn-toggle-settings-pw" class="btn-toggle-pw" title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
+              <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+          <p id="room-privacy-password-hint" class="wizard-hint">Quienes intenten ingresar deberán introducir esta contraseña.</p>
+        </div>
+
+        <div id="room-settings-error" class="wizard-status-msg error" hidden></div>
+
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-cancel-room-settings" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-save-room-settings" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- MODAL: CONTRASEÑA REQUERIDA PARA SALA PRIVADA -->
+  <dialog id="room-password-modal" class="wizard-dialog compact-dialog" closedby="none" aria-labelledby="room-password-modal-title">
+    <div class="wizard-header">
+      <div class="wizard-header-left">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-light)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <h1 id="room-password-modal-title" class="wizard-title">Sala Privada</h1>
+      </div>
+    </div>
+    <div class="wizard-body">
+      <form id="room-password-form" style="display: flex; flex-direction: column; gap: 14px;">
+        <p id="room-password-prompt-desc" class="wizard-hint">Esta sala está protegida. Ingresa la contraseña para unirte.</p>
+        <div class="password-field-group">
+          <label for="room-join-password-input" class="wizard-field-label">Contraseña</label>
+          <div class="password-input-wrap">
+            <input type="password" id="room-join-password-input" class="url-input" placeholder="Ingresa la contraseña..." autocomplete="off" autofocus>
+            <button type="button" id="btn-toggle-join-pw" class="btn-toggle-pw" title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
+              <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="room-password-error" class="wizard-status-msg error" hidden>Contraseña incorrecta. Inténtalo nuevamente.</div>
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-password-go-home" class="btn btn-secondary">Volver al inicio</button>
+          <button type="submit" id="btn-submit-room-password" class="btn btn-primary">Entrar a la Sala</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
   <script>
     const socket = typeof io !== 'undefined'
@@ -1955,6 +2695,10 @@
     let roomNotFound = false;
     let activeLoadedSource = null;
     let activeLoadedType = null;
+    let currentRoomIsPrivate = false;
+    let currentRoomPassword = '';
+    let hasSyncedRoom = false;
+    let isRemoteLocalViewerMode = false;
 
     let ignoreNextEvent = false;
     let ytPlayer = null;
@@ -2279,9 +3023,58 @@
     let ytSearchAbortController = null;
     let appConfigCache = null;
     let googlePickerApiLoaded = false;
-    let googleOAuthAccessToken = null;
+    const GOOGLE_TOKEN_STORAGE_KEY = 'googleAccessToken';
+    const GOOGLE_TOKEN_EXPIRY_STORAGE_KEY = 'googleTokenExpiry';
+    let googleAccessToken = null;
+    let googleTokenExpiry = 0;
     let googleTokenClient = null;
     let googleTokenClientCallback = null;
+
+    function clearStoredGoogleToken() {
+      googleAccessToken = null;
+      googleTokenExpiry = 0;
+      try {
+        sessionStorage.removeItem(GOOGLE_TOKEN_STORAGE_KEY);
+        sessionStorage.removeItem(GOOGLE_TOKEN_EXPIRY_STORAGE_KEY);
+      } catch (err) {}
+    }
+
+    function loadStoredGoogleToken() {
+      try {
+        const storedToken = sessionStorage.getItem(GOOGLE_TOKEN_STORAGE_KEY);
+        const storedExpiry = Number(sessionStorage.getItem(GOOGLE_TOKEN_EXPIRY_STORAGE_KEY) || '0');
+        if (storedToken && storedExpiry && Date.now() < storedExpiry) {
+          googleAccessToken = storedToken;
+          googleTokenExpiry = storedExpiry;
+          return storedToken;
+        }
+        if (storedToken || storedExpiry) {
+          clearStoredGoogleToken();
+        }
+      } catch (err) {}
+      return null;
+    }
+
+    function saveStoredGoogleToken(token, expiresIn) {
+      if (!token) return;
+      const ttlSeconds = Number(expiresIn) > 60 ? Number(expiresIn) : 3600;
+      const expiry = Date.now() + (ttlSeconds - 60) * 1000;
+      googleAccessToken = token;
+      googleTokenExpiry = expiry;
+      try {
+        sessionStorage.setItem(GOOGLE_TOKEN_STORAGE_KEY, token);
+        sessionStorage.setItem(GOOGLE_TOKEN_EXPIRY_STORAGE_KEY, String(expiry));
+      } catch (err) {}
+    }
+
+    function getValidGoogleAccessToken() {
+      if (googleAccessToken && googleTokenExpiry && Date.now() < googleTokenExpiry) {
+        return googleAccessToken;
+      }
+      return loadStoredGoogleToken();
+    }
+
+    loadStoredGoogleToken();
 
     if (createRoomNameHint) {
       createRoomNameHint.textContent = `Si lo dejas vacío, se asignará "Sala de ${username}".`;
@@ -2333,29 +3126,30 @@
       });
     }
 
-    // Fallback de light-dismiss para navegadores sin soporte nativo de <dialog closedby="any">
-    if (createModal && !('closedBy' in HTMLDialogElement.prototype)) {
-      const isOutsideDialog = (e, dialogEl) => {
+    // Helper reutilizable de light-dismiss para navegadores sin soporte nativo de <dialog closedby="any">
+    function enableDialogLightDismiss(dialogEl) {
+      if (!dialogEl) return;
+      dialogEl.addEventListener('close', () => {
+        dialogEl.returnValue = '';
+      });
+      if ('closedBy' in HTMLDialogElement.prototype) return;
+      const isOutsideDialog = (e) => {
         const r = dialogEl.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
       let pressedOutside = false;
-      createModal.addEventListener('pointerdown', (e) => {
-        pressedOutside = isOutsideDialog(e, createModal);
+      dialogEl.addEventListener('pointerdown', (e) => {
+        pressedOutside = isOutsideDialog(e);
       });
-      createModal.addEventListener('pointerup', (e) => {
-        if (pressedOutside && isOutsideDialog(e, createModal)) {
-          createModal.close();
+      dialogEl.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutsideDialog(e)) {
+          dialogEl.close();
         }
         pressedOutside = false;
       });
     }
 
-    if (createModal) {
-      createModal.addEventListener('close', () => {
-        createModal.returnValue = '';
-      });
-    }
+    enableDialogLightDismiss(createModal);
 
     function setCreateSubpanel(subpanel) {
       activeCreateSubpanel = subpanel;
@@ -2725,7 +3519,7 @@
       drivePickerStatus.textContent = message;
     }
 
-    function showGoogleDrivePicker(accessToken, config) {
+    function showGoogleDrivePicker(accessToken, config, fromCachedToken = false) {
       if (!window.google?.picker?.PickerBuilder) {
         setDriveStatus('No se pudo inicializar el selector de Google Drive.', 'error');
         return;
@@ -2772,6 +3566,14 @@
           } else if (data.action === google.picker.Action.CANCEL) {
             openCreateRoomModal(2);
             setDriveStatus('');
+          } else if (data.action === 'error' || (data.error && Number(data.error) === 401)) {
+            clearStoredGoogleToken();
+            openCreateRoomModal(2);
+            if (fromCachedToken) {
+              launchGoogleDriveSelector(true);
+            } else {
+              setDriveStatus('La sesión de Google Drive expiró. Intenta nuevamente.', 'error');
+            }
           }
         });
 
@@ -2780,11 +3582,23 @@
         builder.setAppId(appIdMatch[1]);
       }
 
-      const picker = builder.build();
-      picker.setVisible(true);
+      try {
+        const picker = builder.build();
+        picker.setVisible(true);
+      } catch (err) {
+        console.warn('[Google Picker Build Error]', err);
+        if (fromCachedToken) {
+          clearStoredGoogleToken();
+          openCreateRoomModal(2);
+          launchGoogleDriveSelector(true);
+        } else {
+          openCreateRoomModal(2);
+          setDriveStatus('No se pudo abrir el selector de Google Drive.', 'error');
+        }
+      }
     }
 
-    async function launchGoogleDriveSelector() {
+    async function launchGoogleDriveSelector(forceRefresh = false) {
       if (btnPlatformDrive) btnPlatformDrive.disabled = true;
       setDriveStatus('Conectando con Google Drive...', 'loading');
 
@@ -2792,6 +3606,17 @@
         const config = await loadAppConfig();
         if (!config.googleClientId || !config.googlePickerApiKey) {
           setDriveStatus('Google Drive no está configurado en el servidor (faltan GOOGLE_CLIENT_ID y GOOGLE_PICKER_API_KEY). También puedes pegar un enlace público en "Archivo Local / Enlace Directo".', 'error');
+          if (btnPlatformDrive) btnPlatformDrive.disabled = false;
+          return;
+        }
+
+        // Si existe un token válido en memoria o sessionStorage, abrir Picker directamente sin pedir login
+        const cachedToken = forceRefresh ? null : getValidGoogleAccessToken();
+        if (cachedToken) {
+          await ensureGooglePickerLoaded();
+          if (btnPlatformDrive) btnPlatformDrive.disabled = false;
+          setDriveStatus('');
+          showGoogleDrivePicker(cachedToken, config, true);
           return;
         }
 
@@ -2820,15 +3645,16 @@
         googleTokenClientCallback = (tokenResponse) => {
           if (btnPlatformDrive) btnPlatformDrive.disabled = false;
           if (!tokenResponse || tokenResponse.error || !tokenResponse.access_token) {
+            clearStoredGoogleToken();
             setDriveStatus('No se pudo obtener autorización de Google Drive.', 'error');
             return;
           }
-          googleOAuthAccessToken = tokenResponse.access_token;
+          saveStoredGoogleToken(tokenResponse.access_token, tokenResponse.expires_in);
           setDriveStatus('');
-          showGoogleDrivePicker(googleOAuthAccessToken, config);
+          showGoogleDrivePicker(googleAccessToken, config, false);
         };
 
-        googleTokenClient.requestAccessToken({ prompt: '' });
+        googleTokenClient.requestAccessToken({ prompt: forceRefresh ? 'consent' : '' });
       } catch (err) {
         console.warn('[Google Drive Picker Flow Error]', err);
         setDriveStatus(err.message || 'No se pudo abrir el selector de Google Drive.', 'error');
@@ -2837,7 +3663,7 @@
     }
 
     if (btnPlatformDrive) {
-      btnPlatformDrive.addEventListener('click', launchGoogleDriveSelector);
+      btnPlatformDrive.addEventListener('click', () => launchGoogleDriveSelector(false));
     }
 
     // Tarjeta 3: Archivo Local / Enlace Directo
@@ -2919,10 +3745,341 @@
       let code = document.getElementById('join-room-code').value.trim();
       if (!code) return;
       if (code.includes('room=')) {
-        code = new URLSearchParams(code.split('?')[1]).get('room');
+        code = new URLSearchParams(code.split('?')[1]).get('room') || '';
       }
-      window.location.href = `?room=${code}`;
+      code = code.trim();
+      if (!code) return;
+      window.location.href = `?room=${encodeURIComponent(code)}`;
     });
+
+    // Copiar Código de Sala desde la píldora del encabezado
+    (function setupRoomCodeCopy() {
+      const copyBtn = document.getElementById('btn-copy-room-code');
+      const iconCopy = document.getElementById('icon-copy-code');
+      const iconOk = document.getElementById('icon-copy-code-ok');
+      if (!copyBtn) return;
+
+      let resetTimer = null;
+      const onCopied = () => {
+        copyBtn.classList.add('copied');
+        if (iconCopy) iconCopy.style.display = 'none';
+        if (iconOk) iconOk.style.display = '';
+        showDiscreetToast('¡Código de sala copiado!');
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          copyBtn.classList.remove('copied');
+          if (iconCopy) iconCopy.style.display = '';
+          if (iconOk) iconOk.style.display = 'none';
+        }, 1800);
+      };
+
+      copyBtn.addEventListener('click', () => {
+        if (!currentRoomId) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(currentRoomId).then(onCopied).catch(() => {
+            window.prompt('Copia el código de la sala:', currentRoomId);
+          });
+        } else {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = currentRoomId;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            onCopied();
+          } catch (err) {
+            window.prompt('Copia el código de la sala:', currentRoomId);
+          }
+        }
+      });
+    })();
+
+    // ==========================================
+    // PERSONALIZACIÓN GLOBAL (EXCLUSIVO EN INICIO / LOBBY)
+    // ==========================================
+    const appearanceModal = document.getElementById('appearance-modal');
+    const btnAppearanceSettings = document.getElementById('btn-appearance-settings');
+    const btnCloseAppearanceModal = document.getElementById('btn-close-appearance-modal');
+    enableDialogLightDismiss(appearanceModal);
+
+    function syncAppearancePickerUI() {
+      const currentTheme = document.documentElement.dataset.theme || 'black';
+      const currentFont = document.documentElement.dataset.font || 'Plus Jakarta Sans';
+      document.querySelectorAll('[data-theme-option]').forEach(btn => {
+        const active = btn.dataset.themeOption === currentTheme;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('[data-font-option]').forEach(btn => {
+        const active = btn.dataset.fontOption === currentFont;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+    }
+
+    function applyGlobalTheme(themeId) {
+      const valid = ['black', 'pink', 'red'].includes(themeId) ? themeId : 'black';
+      document.documentElement.dataset.theme = valid;
+      try { localStorage.setItem('mdspectra_theme', valid); } catch (err) {}
+      if (typeof window.__mdspectraUpdateFavicon === 'function') {
+        window.__mdspectraUpdateFavicon(valid);
+      }
+      syncAppearancePickerUI();
+    }
+
+    function applyGlobalFont(fontName) {
+      const validFonts = ['Plus Jakarta Sans', 'Outfit', 'Space Grotesk', 'JetBrains Mono'];
+      const valid = validFonts.includes(fontName) ? fontName : 'Plus Jakarta Sans';
+      document.documentElement.dataset.font = valid;
+      try { localStorage.setItem('mdspectra_font', valid); } catch (err) {}
+      syncAppearancePickerUI();
+    }
+
+    if (btnAppearanceSettings && appearanceModal) {
+      btnAppearanceSettings.addEventListener('click', () => {
+        syncAppearancePickerUI();
+        if (typeof appearanceModal.showModal === 'function') {
+          if (!appearanceModal.open) appearanceModal.showModal();
+        } else {
+          appearanceModal.setAttribute('open', '');
+        }
+      });
+    }
+    if (btnCloseAppearanceModal && appearanceModal) {
+      btnCloseAppearanceModal.addEventListener('click', () => {
+        if (typeof appearanceModal.close === 'function') {
+          if (appearanceModal.open) appearanceModal.close();
+        } else {
+          appearanceModal.removeAttribute('open');
+        }
+      });
+    }
+    document.querySelectorAll('[data-theme-option]').forEach(btn => {
+      btn.addEventListener('click', () => applyGlobalTheme(btn.dataset.themeOption));
+    });
+    document.querySelectorAll('[data-font-option]').forEach(btn => {
+      btn.addEventListener('click', () => applyGlobalFont(btn.dataset.fontOption));
+    });
+    syncAppearancePickerUI();
+
+    // ==========================================
+    // AJUSTES DE PRIVACIDAD DE SALA Y MODAL DE CONTRASEÑA
+    // ==========================================
+    const btnRoomSettings = document.getElementById('btn-room-settings');
+    const roomSettingsModal = document.getElementById('room-settings-modal');
+    const btnCloseRoomSettings = document.getElementById('btn-close-room-settings');
+    const btnCancelRoomSettings = document.getElementById('btn-cancel-room-settings');
+    const roomSettingsForm = document.getElementById('room-settings-form');
+    const roomPrivacySwitch = document.getElementById('room-privacy-switch');
+    const roomPrivacyStateLabel = document.getElementById('room-privacy-state-label');
+    const roomPrivacyStateDesc = document.getElementById('room-privacy-state-desc');
+    const roomPasswordField = document.getElementById('room-password-field');
+    const roomPrivacyPasswordInput = document.getElementById('room-privacy-password');
+    const roomPrivacyPasswordHint = document.getElementById('room-privacy-password-hint');
+    const roomSettingsError = document.getElementById('room-settings-error');
+
+    const roomPasswordModal = document.getElementById('room-password-modal');
+    const roomPasswordForm = document.getElementById('room-password-form');
+    const roomPasswordPromptDesc = document.getElementById('room-password-prompt-desc');
+    const roomJoinPasswordInput = document.getElementById('room-join-password-input');
+    const roomPasswordError = document.getElementById('room-password-error');
+    const btnPasswordGoHome = document.getElementById('btn-password-go-home');
+
+    enableDialogLightDismiss(roomSettingsModal);
+
+    function wirePasswordReveal(btnId, inputEl) {
+      const btn = document.getElementById(btnId);
+      if (!btn || !inputEl) return;
+      btn.addEventListener('click', () => {
+        const reveal = inputEl.type === 'password';
+        inputEl.type = reveal ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+      });
+    }
+    wirePasswordReveal('btn-toggle-settings-pw', roomPrivacyPasswordInput);
+    wirePasswordReveal('btn-toggle-join-pw', roomJoinPasswordInput);
+
+    function updateHostControlsVisibility() {
+      const hostNow = typeof isHost === 'boolean' && isHost;
+      const roomLockBadge = document.getElementById('room-lock-badge');
+      if (roomLockBadge) {
+        roomLockBadge.hidden = !currentRoomIsPrivate;
+      }
+      if (btnRoomSettings) {
+        btnRoomSettings.hidden = !hostNow;
+        btnRoomSettings.classList.toggle('is-private', currentRoomIsPrivate);
+        btnRoomSettings.title = currentRoomIsPrivate
+          ? 'Ajustes de Sala · Privada con contraseña'
+          : 'Ajustes de Sala · Pública';
+      }
+      const rewindEl = document.getElementById('ctrl-rewind-10');
+      const forwardEl = document.getElementById('ctrl-forward-10');
+      const showSeek10 = hostNow && !isRemoteLocalViewerMode;
+      if (rewindEl) rewindEl.hidden = !showSeek10;
+      if (forwardEl) forwardEl.hidden = !showSeek10;
+    }
+
+    function syncRoomSettingsModalFields(checked) {
+      if (roomPrivacyStateLabel) {
+        roomPrivacyStateLabel.textContent = checked ? 'Sala Privada' : 'Sala Pública';
+      }
+      if (roomPrivacyStateDesc) {
+        roomPrivacyStateDesc.textContent = checked
+          ? 'Solo quienes tengan la contraseña podrán entrar a esta sala.'
+          : 'Cualquier persona puede entrar desde el inicio o con el enlace.';
+      }
+      if (roomPasswordField) {
+        roomPasswordField.hidden = !checked;
+      }
+      if (roomPrivacyPasswordHint) {
+        roomPrivacyPasswordHint.textContent = (checked && currentRoomIsPrivate)
+          ? 'Déjalo vacío para conservar la contraseña actual o escribe una nueva.'
+          : 'Quienes intenten ingresar deberán introducir esta contraseña.';
+      }
+      if (roomSettingsError) {
+        roomSettingsError.hidden = true;
+      }
+    }
+
+    function closeRoomSettingsModal() {
+      if (!roomSettingsModal) return;
+      if (typeof roomSettingsModal.close === 'function') {
+        if (roomSettingsModal.open) roomSettingsModal.close();
+      } else {
+        roomSettingsModal.removeAttribute('open');
+      }
+    }
+
+    if (btnRoomSettings && roomSettingsModal) {
+      btnRoomSettings.addEventListener('click', () => {
+        if (!isHost) {
+          showDiscreetToast('Solo el anfitrión puede cambiar los ajustes de la sala.');
+          return;
+        }
+        if (roomPrivacySwitch) roomPrivacySwitch.checked = currentRoomIsPrivate;
+        if (roomPrivacyPasswordInput) {
+          roomPrivacyPasswordInput.value = '';
+          roomPrivacyPasswordInput.type = 'password';
+        }
+        syncRoomSettingsModalFields(currentRoomIsPrivate);
+        if (typeof roomSettingsModal.showModal === 'function') {
+          if (!roomSettingsModal.open) roomSettingsModal.showModal();
+        } else {
+          roomSettingsModal.setAttribute('open', '');
+        }
+      });
+    }
+    if (btnCloseRoomSettings) btnCloseRoomSettings.addEventListener('click', closeRoomSettingsModal);
+    if (btnCancelRoomSettings) btnCancelRoomSettings.addEventListener('click', closeRoomSettingsModal);
+    if (roomPrivacySwitch) {
+      roomPrivacySwitch.addEventListener('change', () => {
+        const checked = roomPrivacySwitch.checked;
+        syncRoomSettingsModalFields(checked);
+        if (checked && roomPrivacyPasswordInput) {
+          setTimeout(() => roomPrivacyPasswordInput.focus(), 30);
+        }
+      });
+    }
+    if (roomSettingsForm) {
+      roomSettingsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!isHost) {
+          closeRoomSettingsModal();
+          showDiscreetToast('Solo el anfitrión puede cambiar la privacidad de la sala.');
+          return;
+        }
+        const nextPrivate = Boolean(roomPrivacySwitch?.checked);
+        const nextPassword = (roomPrivacyPasswordInput?.value || '').trim();
+        if (nextPrivate && !nextPassword && !currentRoomIsPrivate) {
+          if (roomSettingsError) {
+            roomSettingsError.textContent = 'Ingresa una contraseña para activar el modo privado.';
+            roomSettingsError.hidden = false;
+          }
+          if (roomPrivacyPasswordInput) roomPrivacyPasswordInput.focus();
+          return;
+        }
+        if (socket) {
+          socket.emit('update-room-privacy', {
+            isPrivate: nextPrivate,
+            password: nextPassword
+          });
+        }
+        if (nextPrivate) {
+          if (nextPassword) currentRoomPassword = nextPassword;
+        } else {
+          currentRoomPassword = '';
+        }
+        closeRoomSettingsModal();
+      });
+    }
+
+    function openRoomPasswordModal({ roomName, invalid } = {}) {
+      if (!roomPasswordModal) return;
+      if (roomPasswordPromptDesc) {
+        roomPasswordPromptDesc.textContent = roomName
+          ? `La sala "${roomName}" es privada. Ingresa la contraseña para unirte.`
+          : 'Esta sala es privada. Ingresa la contraseña para unirte.';
+      }
+      if (roomPasswordError) {
+        roomPasswordError.textContent = 'Contraseña incorrecta. Inténtalo nuevamente.';
+        roomPasswordError.hidden = !invalid;
+      }
+      if (roomJoinPasswordInput) {
+        roomJoinPasswordInput.value = '';
+        roomJoinPasswordInput.type = 'password';
+      }
+      if (typeof roomPasswordModal.showModal === 'function') {
+        if (!roomPasswordModal.open) roomPasswordModal.showModal();
+      } else {
+        roomPasswordModal.setAttribute('open', '');
+      }
+      if (roomJoinPasswordInput) {
+        setTimeout(() => roomJoinPasswordInput.focus(), 40);
+      }
+    }
+
+    function closeRoomPasswordModal() {
+      if (!roomPasswordModal) return;
+      if (typeof roomPasswordModal.close === 'function') {
+        if (roomPasswordModal.open) roomPasswordModal.close();
+      } else {
+        roomPasswordModal.removeAttribute('open');
+      }
+    }
+
+    if (roomPasswordModal) {
+      roomPasswordModal.addEventListener('cancel', (e) => {
+        if (!hasSyncedRoom) {
+          e.preventDefault();
+        }
+      });
+    }
+    if (btnPasswordGoHome) {
+      btnPasswordGoHome.addEventListener('click', () => {
+        window.location.href = window.location.pathname;
+      });
+    }
+    if (roomPasswordForm) {
+      roomPasswordForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = (roomJoinPasswordInput?.value || '').trim();
+        if (!entered) {
+          if (roomPasswordError) {
+            roomPasswordError.textContent = 'Por favor ingresa la contraseña de la sala.';
+            roomPasswordError.hidden = false;
+          }
+          if (roomJoinPasswordInput) roomJoinPasswordInput.focus();
+          return;
+        }
+        if (roomPasswordError) roomPasswordError.hidden = true;
+        currentRoomPassword = entered;
+        joinCurrentRoom(true, entered);
+      });
+    }
 
     // Compartir Sala
     document.getElementById('btn-share-room').addEventListener('click', () => {
@@ -2946,7 +4103,7 @@
     });
 
     // Ingreso / re-sincronización a la sala actual
-    function joinCurrentRoom(force = false) {
+    function joinCurrentRoom(force = false, passwordOverride = null) {
       if (!socket || !currentRoomId || roomNotFound) return;
       if (!force && socket.connected && socket.id && lastJoinedSocketId === socket.id) {
         return;
@@ -2958,12 +4115,17 @@
         if (!force && hasPendingInitialJoin) return;
         hasPendingInitialJoin = true;
       }
-      socket.emit('join-room', {
+      const passwordToSend = typeof passwordOverride === 'string' ? passwordOverride : currentRoomPassword;
+      const payload = {
         roomId: currentRoomId,
         username,
         roomName: urlParams.get('name'),
         isCreator: isCreatorEntry
-      });
+      };
+      if (passwordToSend) {
+        payload.password = passwordToSend;
+      }
+      socket.emit('join-room', payload);
     }
 
     // WebSockets Lógica
@@ -3000,11 +4162,38 @@
       });
 
       if (currentRoomId) {
+        socket.off('room-password-required');
+        socket.on('room-password-required', (info = {}) => {
+          lastJoinedSocketId = null;
+          hasPendingInitialJoin = false;
+          openRoomPasswordModal(info);
+        });
+
+        socket.off('room-privacy-updated');
+        socket.on('room-privacy-updated', ({ isPrivate } = {}) => {
+          currentRoomIsPrivate = Boolean(isPrivate);
+          if (!currentRoomIsPrivate) {
+            currentRoomPassword = '';
+          }
+          updateHostControlsVisibility();
+          showDiscreetToast(currentRoomIsPrivate ? 'La sala ahora es privada.' : 'La sala ahora es pública.');
+        });
+
         socket.off('sync-state');
         socket.on('sync-state', async (state) => {
+          hasSyncedRoom = true;
+          closeRoomPasswordModal();
           document.getElementById('room-title-header').textContent = `Sala: ${state.roomName}`;
+          const codeValueEl = document.getElementById('room-code-value');
+          const codePillEl = document.getElementById('room-code-pill');
+          if (codeValueEl && (state.roomId || currentRoomId)) {
+            codeValueEl.textContent = state.roomId || currentRoomId;
+          }
+          if (codePillEl) codePillEl.hidden = false;
           currentHostId = state.hostId;
           isHost = !!state.isHost;
+          currentRoomIsPrivate = Boolean(state.isPrivate);
+          updateHostControlsVisibility();
 
           if (isCreatorEntry) {
             isCreatorEntry = false;
@@ -3167,6 +4356,7 @@
         socket.on('host-changed', ({ hostId }) => {
           currentHostId = hostId;
           isHost = (socket && socket.id === hostId);
+          updateHostControlsVisibility();
           if (isHost) {
             startHostHeartbeat();
             showDiscreetToast('¡Ahora eres el anfitrión de la sala!');
@@ -3371,6 +4561,7 @@
     // Al volver a la app desde segundo plano en móvil, reconectar y pedir sincronización actualizada
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && currentRoomId) {
+        if (roomPasswordModal && roomPasswordModal.open) return;
         if (socket && !socket.connected) {
           socket.connect();
         } else if (socket && socket.connected) {
@@ -3387,8 +4578,10 @@
       if (toggle) toggle.style.display = 'none';
       const btnJoin = document.getElementById('btn-join-modal');
       const btnCreate = document.getElementById('btn-create-modal');
+      const btnAppearance = document.getElementById('btn-appearance-settings');
       if (btnJoin) btnJoin.style.display = 'inline-flex';
       if (btnCreate) btnCreate.style.display = 'inline-flex';
+      if (btnAppearance) btnAppearance.hidden = false;
     }
 
     function showRoomView() {
@@ -3398,8 +4591,14 @@
       if (toggle) toggle.style.display = 'flex';
       const btnJoin = document.getElementById('btn-join-modal');
       const btnCreate = document.getElementById('btn-create-modal');
+      const btnAppearance = document.getElementById('btn-appearance-settings');
       if (btnJoin) btnJoin.style.display = 'none';
       if (btnCreate) btnCreate.style.display = 'none';
+      if (btnAppearance) btnAppearance.hidden = true;
+      const codePill = document.getElementById('room-code-pill');
+      const codeValue = document.getElementById('room-code-value');
+      if (codeValue && currentRoomId) codeValue.textContent = currentRoomId;
+      if (codePill && currentRoomId) codePill.hidden = false;
     }
 
     window.addEventListener('resize', () => {
@@ -3520,7 +4719,18 @@
 
         bodyHtml.innerHTML = `
           <div class="room-card-header">
-            <span class="room-card-title">${safeRoomName}</span>
+            <div class="room-card-title-row">
+              <span class="room-card-title">${safeRoomName}</span>
+              ${room.isPrivate ? `
+                <span class="room-private-badge" title="Sala privada (requiere contraseña)" aria-label="Sala privada">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  Privada
+                </span>
+              ` : ''}
+            </div>
             <div class="live-indicator">
               <div class="live-dot"></div>
               <span>${room.usersCount} usuario${room.usersCount === 1 ? '' : 's'}</span>
@@ -3621,7 +4831,7 @@
         showDiscreetToast('Solo el anfitrión puede cambiar al siguiente video.');
         return;
       }
-      if (socket) socket.emit('play-next-in-queue');
+      if (socket) socket.emit('play-next-in-queue', { accessToken: getValidGoogleAccessToken() });
     });
 
     function showActiveControlsMode() {
@@ -3743,6 +4953,8 @@
     const customControlsBar = document.getElementById('custom-controls');
     const clickShield = document.getElementById('player-click-shield');
     const btnPlayPause = document.getElementById('ctrl-play-pause');
+    const btnRewind10 = document.getElementById('ctrl-rewind-10');
+    const btnForward10 = document.getElementById('ctrl-forward-10');
     const btnNext = document.getElementById('ctrl-next');
     const btnMute = document.getElementById('ctrl-mute');
     const btnQuality = document.getElementById('ctrl-quality');
@@ -3975,11 +5187,13 @@
     }
 
     function setRemoteLocalViewerControlsMode(isRemoteLocalViewer) {
+      isRemoteLocalViewerMode = !!isRemoteLocalViewer;
       if (btnPlayPause) btnPlayPause.style.display = isRemoteLocalViewer ? 'none' : '';
       if (btnNext) btnNext.style.display = isRemoteLocalViewer ? 'none' : '';
       if (progressContainer) progressContainer.style.display = isRemoteLocalViewer ? 'none' : '';
       const timeWrap = timeCurrent ? timeCurrent.parentElement : null;
       if (timeWrap) timeWrap.style.display = isRemoteLocalViewer ? 'none' : '';
+      updateHostControlsVisibility();
     }
 
     function showControls() {
@@ -4499,9 +5713,15 @@
         playerContainer.insertBefore(video, controlsBar);
 
         let hasFallenBack = false;
-        video.addEventListener('error', () => {
+        video.addEventListener('error', async () => {
           if (!hasFallenBack && video.isConnected && activeType === 'drive') {
             hasFallenBack = true;
+            try {
+              const probe = await fetch(video.src, { headers: { Range: 'bytes=0-0' } });
+              if (probe.status === 401) {
+                clearStoredGoogleToken();
+              }
+            } catch (err) {}
             fallbackToDriveIframe(driveId);
           }
         });
@@ -4511,7 +5731,7 @@
         video.addEventListener('ended', () => {
           setPlayIcon(false);
           stopProgressLoop();
-          if (isHost && socket) socket.emit('play-next-in-queue');
+          if (isHost && socket) socket.emit('play-next-in-queue', { accessToken: getValidGoogleAccessToken() });
         });
 
         if (autoPlay) {
@@ -4701,13 +5921,46 @@
       }
     }
 
+    // Adelantar / Retroceder 10 segundos (Solo Anfitrión)
+    function seekByOffset(deltaSeconds) {
+      if (!isHost) {
+        showDiscreetToast('Solo el anfitrión puede adelantar o retroceder el video.');
+        return;
+      }
+      const currentTime = getCurrentPlaybackTime();
+      const duration = getDurationTime();
+      const newTime = deltaSeconds < 0
+        ? Math.max(0, currentTime + deltaSeconds)
+        : (duration > 0 ? Math.min(duration, currentTime + deltaSeconds) : Math.max(0, currentTime + deltaSeconds));
+
+      seekToTime(newTime);
+      if (socket) {
+        socket.emit('playback-action', { type: 'seek', action: 'seek', time: newTime });
+      }
+      showControls();
+      scheduleHideControls();
+    }
+
+    if (btnRewind10) {
+      addTapListener(btnRewind10, (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        seekByOffset(-10);
+      });
+    }
+    if (btnForward10) {
+      addTapListener(btnForward10, (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        seekByOffset(10);
+      });
+    }
+
     // Botón Siguiente (Solo Anfitrión)
     addTapListener(btnNext, () => {
       if (!isHost) {
         showDiscreetToast('Solo el anfitrión puede cambiar al siguiente video.');
         return;
       }
-      if (socket) socket.emit('play-next-in-queue');
+      if (socket) socket.emit('play-next-in-queue', { accessToken: getValidGoogleAccessToken() });
     });
 
     // Botón Subtítulos CC
@@ -5288,7 +6541,7 @@
       replyBtn.className = 'msg-reply-btn';
       replyBtn.title = 'Responder';
       replyBtn.setAttribute('aria-label', 'Responder');
-      replyBtn.textContent = '\u21A9';
+      replyBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>`;
       replyBtn.addEventListener('click', (e) => { e.stopPropagation(); setReplyTarget(chatMsgIndex[id]); row.classList.remove('show-actions'); });
 
       row.append(col, replyBtn);
@@ -5548,6 +6801,7 @@
       if (currentRoomId) {
         socket.on('sync-state', hide);
         socket.on('room-not-found', hide);
+        socket.on('room-password-required', hide);
       } else {
         socket.on('rooms-list-updated', hide);
       }
