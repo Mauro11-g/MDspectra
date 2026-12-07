@@ -2598,7 +2598,7 @@
         if (!googleTokenClient) {
           googleTokenClient = window.google.accounts.oauth2.initTokenClient({
             client_id: config.googleClientId,
-            scope: 'https://www.googleapis.com/auth/drive.file',
+            scope: 'https://www.googleapis.com/auth/drive.readonly',
             callback: (tokenResponse) => {
               if (googleTokenClientCallback) {
                 googleTokenClientCallback(tokenResponse);
@@ -2623,7 +2623,7 @@
           showGoogleDrivePicker(googleOAuthAccessToken, config);
         };
 
-        googleTokenClient.requestAccessToken({ prompt: googleOAuthAccessToken ? '' : 'consent' });
+        googleTokenClient.requestAccessToken({ prompt: '' });
       } catch (err) {
         console.warn('[Google Drive Picker Flow Error]', err);
         setDriveStatus(err.message || 'No se pudo abrir el selector de Google Drive.', 'error');

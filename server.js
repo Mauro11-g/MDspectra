@@ -631,8 +631,8 @@ app.get('/api/drive-stream/:roomId/:fileId', (req, res) => {
   }
 
   const initialUrl = token
-    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
-    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(apiKey)}`;
+    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&acknowledgeAbuse=true`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&acknowledgeAbuse=true&key=${encodeURIComponent(apiKey)}`;
 
   let activeUpstreamReq = null;
   let clientClosed = false;
@@ -688,8 +688,16 @@ app.get('/api/drive-stream/:roomId/:fileId', (req, res) => {
       }
 
       if (upstreamRes.statusCode >= 400) {
-        upstreamRes.resume();
-        return res.status(upstreamRes.statusCode).send('No se pudo transmitir el archivo de Google Drive.');
+        const chunks = [];
+        upstreamRes.on('data', (c) => chunks.push(c));
+        upstreamRes.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          let errorBody;
+          try { errorBody = JSON.parse(raw); } catch (e) { errorBody = { error: { message: raw || 'Error de Google Drive' } }; }
+          console.error('[Drive Stream Error]', upstreamRes.statusCode, errorBody);
+          if (!res.headersSent) res.status(upstreamRes.statusCode).json(errorBody);
+        });
+        return;
       }
 
       const status = upstreamRes.statusCode === 206 ? 206 : 200;
