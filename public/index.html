@@ -38,6 +38,7 @@
       display: flex; 
       flex-direction: column; 
       min-height: 100vh; 
+      min-height: 100dvh; 
       background: var(--bg-dark); 
       background-image: 
         radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
@@ -231,7 +232,7 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr) 360px;
         gap: 16px;
-        height: calc(100vh - 65px);
+        height: calc(var(--vvh, 100dvh) - 65px);
         width: 100%;
         max-width: 100vw;
         overflow: hidden;
@@ -1475,9 +1476,76 @@
       }
     }
 
+    /* ===== Pantalla de carga ===== */
+    #loading-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--bg-dark); background-image: radial-gradient(at 30% 20%, rgba(99,102,241,.22) 0px, transparent 55%), radial-gradient(at 80% 90%, rgba(168,85,247,.16) 0px, transparent 50%); transition: opacity .45s ease, visibility .45s ease; }
+    #loading-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .loading-logo-wrap { position: relative; width: 150px; display: flex; align-items: center; justify-content: center; }
+    .loading-logo-wrap::before { content: ''; position: absolute; inset: -26px; border-radius: 50%; background: radial-gradient(circle, rgba(99,102,241,.45), transparent 65%); animation: loadingGlow 2s ease-in-out infinite; }
+    .loading-logo-wrap img { position: relative; width: 150px; height: auto; animation: loadingPulse 2s ease-in-out infinite; }
+    .loading-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.1); border-top-color: var(--primary); animation: loadingSpin .9s linear infinite; }
+    #loading-status { color: var(--text-muted); font-size: .92rem; font-weight: 600; letter-spacing: .01em; min-height: 1.3em; text-align: center; padding: 0 20px; }
+    @keyframes loadingPulse { 0%,100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.07); opacity: 1; } }
+    @keyframes loadingGlow { 0%,100% { opacity: .5; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } }
+    @keyframes loadingSpin { to { transform: rotate(360deg); } }
+
+    /* ===== Sala no encontrada ===== */
+    #room-not-found { position: fixed; inset: 0; z-index: 2500; display: none; align-items: center; justify-content: center; padding: 20px; background: var(--bg-dark); }
+    #room-not-found.show { display: flex; }
+    .rnf-card { max-width: 420px; width: 100%; text-align: center; padding: 36px 28px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+    .rnf-card img { height: 44px; width: auto; }
+    .rnf-card h2 { font-size: 1.15rem; line-height: 1.4; }
+    .rnf-card p { color: var(--text-muted); font-size: .88rem; }
+
+    /* ===== Selector de destino (sala) ===== */
+    .dest-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid var(--card-border); }
+    .dest-toggle[hidden] { display: none; }
+    .dest-toggle button { border: none; background: transparent; color: var(--text-muted); padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: .8rem; cursor: pointer; }
+    .dest-toggle button.active { background: var(--primary); color: #fff; }
+
+    /* ===== Chat moderno ===== */
+    .msg-row { display: flex; align-items: flex-end; gap: 8px; max-width: 100%; flex-shrink: 0; position: relative; touch-action: pan-y; }
+    .msg-row.own { flex-direction: row-reverse; }
+    .msg-avatar { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: .72rem; font-weight: 700; color: #fff; }
+    .msg-col { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 82%; }
+    .msg-row.own .msg-col { align-items: flex-end; }
+    .msg-meta { display: flex; gap: 8px; align-items: baseline; font-size: .72rem; }
+    .msg-meta .msg-name { font-weight: 700; }
+    .msg-meta .msg-time { color: var(--text-muted); font-size: .68rem; }
+    .msg-bubble { padding: 8px 12px; border-radius: 16px; font-size: .86rem; line-height: 1.45; word-break: break-word; overflow-wrap: anywhere; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.06); border-bottom-left-radius: 4px; color: var(--text); transition: box-shadow .3s, background .3s; }
+    .msg-row.own .msg-bubble { background: linear-gradient(135deg, #6366f1, #8b5cf6); border-color: transparent; border-bottom-left-radius: 16px; border-bottom-right-radius: 4px; color: #fff; }
+    .msg-bubble.msg-highlight { box-shadow: 0 0 0 2px #fbbf24, 0 0 18px rgba(251,191,36,.5); }
+    .msg-quote { display: block; border-left: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.22); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; font-size: .76rem; cursor: pointer; text-align: left; }
+    .msg-row:not(.own) .msg-quote { border-left-color: var(--primary); }
+    .msg-quote b { display: block; font-size: .72rem; opacity: .95; }
+    .msg-quote span { display: block; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+    .msg-reply-btn { opacity: 0; border: none; background: rgba(255,255,255,.08); color: var(--text); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: .95rem; line-height: 1; flex-shrink: 0; align-self: center; transition: opacity .15s; }
+    .msg-row:hover .msg-reply-btn, .msg-row.show-actions .msg-reply-btn { opacity: 1; }
+    .msg-system { align-self: center; flex-shrink: 0; background: rgba(255,255,255,.05); color: var(--text-muted); font-size: .72rem; padding: 3px 12px; border-radius: 999px; text-align: center; max-width: 90%; }
+    #reply-bar { display: none; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--card-border); background: rgba(99,102,241,.1); font-size: .78rem; flex-shrink: 0; }
+    #reply-bar.show { display: flex; }
+    #reply-bar .reply-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+    #reply-bar .reply-text b { color: var(--text); }
+    #reply-bar button { border: none; background: transparent; color: var(--text); font-size: 1.2rem; cursor: pointer; line-height: 1; }
   </style>
 </head>
 <body>
+
+  <!-- PANTALLA DE CARGA INICIAL -->
+  <div id="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-logo-wrap"><img src="logotipo.svg" alt="MDSpectra"></div>
+    <div class="loading-ring"></div>
+    <div id="loading-status">Conectando con MDSpectra...</div>
+  </div>
+
+  <!-- SALA NO ENCONTRADA -->
+  <div id="room-not-found">
+    <div class="rnf-card glass-panel">
+      <img src="logotipo.svg" alt="MDSpectra">
+      <h2>Esta sala ya finalizó o el enlace no es válido</h2>
+      <p>Puedes volver al inicio para crear una nueva sala o unirte a otra.</p>
+      <button type="button" id="btn-rnf-home" class="btn btn-primary">Volver al inicio</button>
+    </div>
+  </div>
 
   <!-- CABECERA PRINCIPAL -->
   <header>
@@ -1557,6 +1625,10 @@
       <div id="initial-controls" class="controls-bar glass-panel">
         <input type="text" id="video-url" class="url-input" placeholder="Pega el enlace del primer video (YouTube, Vimeo, vimeos.net, MP4...)...">
         <button id="btn-load-initial" class="btn btn-primary">Reproducir Ahora</button>
+        <button type="button" class="btn btn-secondary btn-room-add-media">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Agregar / Cambiar
+        </button>
         <label class="btn btn-secondary" style="cursor: pointer;">
           Archivo local
           <input type="file" id="local-file-picker" accept="video/*,audio/*" style="display: none;">
@@ -1572,6 +1644,10 @@
         <button id="btn-open-queue" class="btn btn-primary">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
           Cola (<span id="queue-count">0</span>)
+        </button>
+        <button type="button" class="btn btn-secondary btn-room-add-media">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Agregar / Cambiar
         </button>
         <button id="btn-share-room" class="btn btn-secondary">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
@@ -1683,6 +1759,7 @@
       <aside class="chat-area glass-panel">
         <div class="chat-header" id="room-title-header">Chat de la Sala</div>
         <div id="chat-messages" class="messages-list"></div>
+        <div id="reply-bar"><div class="reply-text" id="reply-bar-text"></div><button type="button" id="reply-bar-cancel" aria-label="Cancelar respuesta">&times;</button></div>
         <form id="chat-form" class="chat-input-wrapper">
           <input type="text" id="chat-input" placeholder="Escribe un mensaje..." autocomplete="off">
           <button type="submit" class="btn btn-primary">Enviar</button>
@@ -1723,6 +1800,10 @@
         <div class="wizard-step-toolbar">
           <button type="button" id="btn-create-back" class="btn btn-secondary wizard-back-btn">← Volver</button>
           <span id="wizard-room-name-badge" class="wizard-room-badge"></span>
+          <div id="room-dest-toggle" class="dest-toggle" hidden>
+            <button type="button" data-dest="add" class="active">Agregar a la cola</button>
+            <button type="button" data-dest="replace">Reemplazar actual</button>
+          </div>
         </div>
 
         <!-- Selector de plataformas -->
@@ -1846,6 +1927,7 @@
       <div style="display: flex; gap: 8px; flex-direction: column;">
         <input type="text" id="queue-url-input" class="url-input" placeholder="Pegar enlace para agregar a la cola...">
         <button id="btn-add-queue" class="btn btn-primary">Agregar a la Cola</button>
+        <button type="button" class="btn btn-secondary btn-room-add-media">+ Buscar en YouTube / Drive / Local</button>
       </div>
       <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 8px;">Videos pendientes:</div>
       <div id="queue-list-container" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto;"></div>
@@ -1869,6 +1951,10 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     let currentRoomId = urlParams.get('room');
+    let isCreatorEntry = urlParams.get('create') === '1';
+    let roomNotFound = false;
+    let activeLoadedSource = null;
+    let activeLoadedType = null;
 
     let ignoreNextEvent = false;
     let ytPlayer = null;
@@ -2187,6 +2273,8 @@
     const btnWizardDirectUrl = document.getElementById('btn-wizard-direct-url');
 
     let pendingRoomName = '';
+    let pickerMode = 'create'; // 'create' | 'room'
+    let roomPickerDest = 'add'; // 'add' | 'replace'
     let activeCreateSubpanel = null; // null | 'youtube' | 'local'
     let ytSearchAbortController = null;
     let appConfigCache = null;
@@ -2307,6 +2395,7 @@
     function openCreateRoomModal(step = 1, subpanel = null) {
       if (!createModal) return;
       setCreateStep(step, subpanel);
+      applyPickerModeUI();
       if (typeof createModal.showModal === 'function') {
         if (!createModal.open) {
           createModal.showModal();
@@ -2325,7 +2414,66 @@
       }
     }
 
+    function applyPickerModeUI() {
+      const room = pickerMode === 'room';
+      const toggle = document.getElementById('room-dest-toggle');
+      const title = document.getElementById('create-modal-title');
+      if (toggle) {
+        toggle.hidden = !room;
+        toggle.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.dest === roomPickerDest));
+      }
+      if (title) title.textContent = room ? 'Agregar o cambiar video' : 'Crear una nueva sala';
+      if (room) {
+        if (createStepBadgeEl) createStepBadgeEl.textContent = 'Sala';
+        if (wizardRoomNameBadge) wizardRoomNameBadge.innerHTML = 'Destino del video:';
+      }
+    }
+
+    function openRoomPicker() {
+      pickerMode = 'room';
+      roomPickerDest = 'add';
+      openCreateRoomModal(2);
+    }
+
+    document.querySelectorAll('.btn-room-add-media').forEach(b => b.addEventListener('click', () => {
+      queueModal.style.display = 'none';
+      openRoomPicker();
+    }));
+
+    document.querySelectorAll('#room-dest-toggle button').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.dest === 'replace' && !isHost) {
+        showDiscreetToast('Solo el anfitrión puede reemplazar el video actual.');
+        return;
+      }
+      roomPickerDest = b.dataset.dest;
+      applyPickerModeUI();
+    }));
+
+    function deliverRoomMedia(p) {
+      if (!socket || !p) return;
+      const payload = {
+        source: p.source,
+        sourceType: p.sourceType,
+        title: p.title || p.source,
+        thumbnail: p.thumbnail || null,
+        accessToken: p.accessToken || null
+      };
+      closeCreateRoomModal();
+      if (!payload.source || payload.sourceType === 'none') return;
+      if (roomPickerDest === 'replace') {
+        if (!isHost) { showDiscreetToast('Solo el anfitrión puede reemplazar el video actual.'); return; }
+        showActiveControlsMode();
+        socket.emit('change-source', payload);
+        showDiscreetToast('Cambiando video para todos...');
+      } else {
+        showActiveControlsMode();
+        socket.emit('add-to-queue', payload);
+        showDiscreetToast('Agregado a la cola.');
+      }
+    }
+
     function createRoomWithInitialMedia(mediaPayload) {
+      if (pickerMode === 'room') { deliverRoomMedia(mediaPayload); return; }
       const roomName = (pendingRoomName || newRoomNameInput?.value || '').trim() || `Sala de ${username}`;
       const newId = Math.random().toString(36).substring(2, 9);
       try {
@@ -2337,7 +2485,7 @@
         console.warn('[Initial Media Storage Error]', err);
       }
       closeCreateRoomModal();
-      window.location.href = `?room=${encodeURIComponent(newId)}&name=${encodeURIComponent(roomName)}`;
+      window.location.href = `?room=${encodeURIComponent(newId)}&name=${encodeURIComponent(roomName)}&create=1`;
     }
 
     // Protección IME para Enter en inputs de una sola línea dentro del asistente
@@ -2359,7 +2507,7 @@
     attachImeSafeEnter(ytSearchInput, ytSearchForm);
     attachImeSafeEnter(wizardDirectUrlInput, wizardDirectUrlForm);
 
-    document.getElementById('btn-create-modal').addEventListener('click', () => openCreateRoomModal(1));
+    document.getElementById('btn-create-modal').addEventListener('click', () => { pickerMode = 'create'; openCreateRoomModal(1); });
     document.getElementById('btn-join-modal').addEventListener('click', () => joinModal.style.display = 'flex');
     document.getElementById('btn-open-queue').addEventListener('click', () => queueModal.style.display = 'flex');
 
@@ -2393,6 +2541,8 @@
       btnCreateBack.addEventListener('click', () => {
         if (activeCreateSubpanel) {
           setCreateSubpanel(null);
+        } else if (pickerMode === 'room') {
+          closeCreateRoomModal();
         } else {
           setCreateStep(1);
         }
@@ -2449,7 +2599,7 @@
 
         if (ytSearchStatus) {
           ytSearchStatus.className = 'wizard-status-msg';
-          ytSearchStatus.textContent = `${items.length} resultado${items.length === 1 ? '' : 's'} — haz clic en un video para crear la sala.`;
+          ytSearchStatus.textContent = `${items.length} resultado${items.length === 1 ? '' : 's'} — haz clic en un video para ${pickerMode === 'room' ? (roomPickerDest === 'replace' ? 'reproducirlo ahora' : 'agregarlo a la cola') : 'crear la sala'}.`;
         }
 
         items.forEach(item => {
@@ -2608,15 +2758,8 @@
               ? doc.thumbnails[0].url
               : `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w480`;
 
-            if (currentRoomId && socket && isHost) {
-              showActiveControlsMode();
-              socket.emit('change-source', {
-                source: fileUrl,
-                sourceType: 'drive',
-                title: fileName,
-                thumbnail,
-                accessToken
-              });
+            if (pickerMode === 'room') {
+              deliverRoomMedia({ source: fileUrl, sourceType: 'drive', title: fileName, thumbnail, accessToken });
             } else {
               createRoomWithInitialMedia({
                 source: fileUrl,
@@ -2709,6 +2852,22 @@
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const mediaType = file.type && file.type.startsWith('audio') ? 'audio' : 'html5';
+        if (pickerMode === 'room') {
+          e.target.value = '';
+          if (roomPickerDest !== 'replace') {
+            showDiscreetToast('Los archivos locales solo se reproducen en el momento: elige "Reemplazar actual".');
+            return;
+          }
+          if (!isHost) { showDiscreetToast('Solo el anfitrión puede cambiar el video activo.'); return; }
+          if (currentLocalBlobUrl) { try { URL.revokeObjectURL(currentLocalBlobUrl); } catch (err) {} }
+          currentLocalBlobUrl = URL.createObjectURL(file);
+          currentLocalFileName = file.name;
+          closeCreateRoomModal();
+          showActiveControlsMode();
+          processAndLoadSource(currentLocalBlobUrl, mediaType, 0, true);
+          if (socket) socket.emit('change-source', { source: file.name, sourceType: 'local', title: file.name, thumbnail: null });
+          return;
+        }
         try {
           const localFileId = await saveTempLocalFile(file);
           createRoomWithInitialMedia({
@@ -2767,13 +2926,28 @@
 
     // Compartir Sala
     document.getElementById('btn-share-room').addEventListener('click', () => {
-      navigator.clipboard.writeText(window.location.href);
-      alert('¡Enlace de invitación copiado!');
+      const shareUrl = window.location.href.split('#')[0];
+      const fallbackCopy = () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrl)
+            .then(() => showDiscreetToast('¡Enlace de invitación copiado!'))
+            .catch(() => window.prompt('Copia el enlace de la sala:', shareUrl));
+        } else {
+          window.prompt('Copia el enlace de la sala:', shareUrl);
+        }
+      };
+      if (typeof navigator.share === 'function') {
+        // Llamada inmediata dentro del gesto del usuario
+        navigator.share({ title: 'MDSpectra', text: 'Únete a mi sala en MDSpectra', url: window.location.href })
+          .catch((err) => { if (!err || err.name !== 'AbortError') fallbackCopy(); });
+      } else {
+        fallbackCopy();
+      }
     });
 
     // Ingreso / re-sincronización a la sala actual
     function joinCurrentRoom(force = false) {
-      if (!socket || !currentRoomId) return;
+      if (!socket || !currentRoomId || roomNotFound) return;
       if (!force && socket.connected && socket.id && lastJoinedSocketId === socket.id) {
         return;
       }
@@ -2787,7 +2961,8 @@
       socket.emit('join-room', {
         roomId: currentRoomId,
         username,
-        roomName: urlParams.get('name')
+        roomName: urlParams.get('name'),
+        isCreator: isCreatorEntry
       });
     }
 
@@ -2831,10 +3006,41 @@
           currentHostId = state.hostId;
           isHost = !!state.isHost;
 
+          if (isCreatorEntry) {
+            isCreatorEntry = false;
+            try {
+              const cleanParams = new URLSearchParams(window.location.search);
+              cleanParams.delete('create');
+              const qs = cleanParams.toString();
+              history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+            } catch (err) {}
+          }
+
           if (isHost) {
             startHostHeartbeat();
           } else {
             stopHostHeartbeat();
+          }
+
+          // Mismo video ya montado: no recargar, solo sincronizar play/pause y tiempo
+          if (state.videoSource && activeLoadedSource !== null
+              && state.videoSource === activeLoadedSource && state.sourceType === activeLoadedType) {
+            const remoteLocal = document.getElementById('remote-local-video');
+            const localOk = state.sourceType !== 'local' || currentLocalBlobUrl || (remoteLocal && remoteLocal.srcObject);
+            if (localOk) {
+              showActiveControlsMode();
+              updateQueueUI(state.queue || []);
+              if (!(remoteLocal && remoteLocal.srcObject)) {
+                const target = state.currentTime || 0;
+                if (typeof state.isPlaying === 'boolean') {
+                  const playing = isMediaPlaying();
+                  if (state.isPlaying && !playing) applyLocalPlaybackAction('play', target);
+                  else if (!state.isPlaying && playing) applyLocalPlaybackAction('pause', target);
+                }
+                if (Math.abs(getCurrentPlaybackTime() - target) > 2.5) syncSeekWithoutPause(target);
+              }
+              return;
+            }
           }
 
           // Verificar si el creador trae media inicial desde el asistente de creación (sessionStorage)
@@ -2985,8 +3191,9 @@
         socket.on('queue-updated', (queue) => updateQueueUI(queue));
 
         socket.off('chat-message');
-        socket.on('chat-message', ({ user, text }) => {
-          appendChatMessage(user, text);
+        socket.on('chat-message', (msg) => {
+          const { user, text } = msg;
+          appendChatMessage(msg);
           if (user && user !== 'Sistema' && user !== username) {
             showFullscreenToast(user, text);
           }
@@ -3703,6 +3910,7 @@
 
     // ---- Helpers de iconos SVG ----
     function setPlayIcon(playing) {
+      updateWakeLock(playing);
       const iconPlay = document.getElementById('icon-play');
       const iconPause = document.getElementById('icon-pause');
       if (iconPlay) iconPlay.style.display = playing ? 'none' : '';
@@ -4020,6 +4228,11 @@
       destroyCurrentPlayers();
       setRemoteLocalViewerControlsMode(false);
       activeType = type;
+      {
+        const isOwnBlob = Boolean(currentLocalBlobUrl && src === currentLocalBlobUrl);
+        activeLoadedSource = isOwnBlob ? currentLocalFileName : src;
+        activeLoadedType = isOwnBlob ? 'local' : type;
+      }
       isCCOn = false;
       selectedQuality = 'auto';
       closeQualityMenu();
@@ -4940,8 +5153,9 @@
       e.preventDefault();
       const text = chatInput.value.trim();
       if (text && socket) {
-        socket.emit('send-message', text);
+        socket.emit('send-message', replyTarget ? { text, replyTo: replyTarget } : { text });
         chatInput.value = '';
+        clearReplyTarget();
       }
     });
 
@@ -4965,12 +5179,138 @@
       setTimeout(() => { ignoreNextEvent = false; }, 400);
     }
 
-        function appendChatMessage(user, text) {
-      const div = document.createElement('div');
-      div.className = 'msg-item';
-      div.innerHTML = `<span class="msg-author">${user}</span><div class="msg-body">${text}</div>`;
-      chatMessages.appendChild(div);
-      chatMessages.scrollTop = chatMessages.scrollHeight;
+    const chatMsgIndex = {};
+    let replyTarget = null;
+
+    function formatChatTime(ts) {
+      const d = new Date(ts || Date.now());
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function setReplyTarget(m) {
+      replyTarget = { id: m.id, username: m.user, text: String(m.text || '').slice(0, 200) };
+      const bar = document.getElementById('reply-bar');
+      const txt = document.getElementById('reply-bar-text');
+      txt.textContent = '';
+      const b = document.createElement('b');
+      b.textContent = m.user;
+      txt.append('Respondiendo a ', b, ': ' + replyTarget.text);
+      bar.classList.add('show');
+      chatInput.focus();
+    }
+
+    function clearReplyTarget() {
+      replyTarget = null;
+      const bar = document.getElementById('reply-bar');
+      if (bar) bar.classList.remove('show');
+    }
+    document.getElementById('reply-bar-cancel').addEventListener('click', clearReplyTarget);
+
+    function appendChatMessage(msg, legacyText) {
+      if (!msg || typeof msg !== 'object') msg = { user: msg, text: legacyText };
+      const user = msg.user || '';
+      const text = String(msg.text ?? '');
+      const id = msg.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+      const nearBottom = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 120;
+
+      if (user === 'Sistema') {
+        const pill = document.createElement('div');
+        pill.className = 'msg-system';
+        pill.textContent = text;
+        chatMessages.appendChild(pill);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        return;
+      }
+
+      chatMsgIndex[id] = { id, user, text };
+      const own = user === username;
+      const row = document.createElement('div');
+      row.className = 'msg-row' + (own ? ' own' : '');
+      row.dataset.msgId = id;
+
+      if (!own) {
+        const av = document.createElement('div');
+        av.className = 'msg-avatar';
+        av.style.background = getAvatarColor(user);
+        av.textContent = (user.trim().slice(0, 2) || '?').toUpperCase();
+        row.appendChild(av);
+      }
+
+      const col = document.createElement('div');
+      col.className = 'msg-col';
+      if (!own) {
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        const nm = document.createElement('span');
+        nm.className = 'msg-name';
+        nm.style.color = getAvatarColor(user);
+        nm.textContent = user;
+        const tm = document.createElement('span');
+        tm.className = 'msg-time';
+        tm.textContent = formatChatTime(msg.ts);
+        meta.append(nm, tm);
+        col.appendChild(meta);
+      }
+
+      const bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+      if (msg.replyTo && msg.replyTo.id) {
+        const q = document.createElement('div');
+        q.className = 'msg-quote';
+        const qn = document.createElement('b');
+        qn.textContent = msg.replyTo.username || '';
+        const qt = document.createElement('span');
+        qt.textContent = msg.replyTo.text || '';
+        q.append(qn, qt);
+        q.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const target = chatMessages.querySelector(`.msg-row[data-msg-id="${CSS.escape(msg.replyTo.id)}"] .msg-bubble`);
+          if (target) {
+            target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            target.classList.add('msg-highlight');
+            setTimeout(() => target.classList.remove('msg-highlight'), 1600);
+          }
+        });
+        bubble.appendChild(q);
+      }
+      bubble.appendChild(document.createTextNode(text));
+      col.appendChild(bubble);
+      if (own) {
+        const tm = document.createElement('span');
+        tm.className = 'msg-time';
+        tm.style.cssText = 'color: var(--text-muted); font-size: .68rem;';
+        tm.textContent = formatChatTime(msg.ts);
+        col.appendChild(tm);
+      }
+
+      const replyBtn = document.createElement('button');
+      replyBtn.type = 'button';
+      replyBtn.className = 'msg-reply-btn';
+      replyBtn.title = 'Responder';
+      replyBtn.setAttribute('aria-label', 'Responder');
+      replyBtn.textContent = '\u21A9';
+      replyBtn.addEventListener('click', (e) => { e.stopPropagation(); setReplyTarget(chatMsgIndex[id]); row.classList.remove('show-actions'); });
+
+      row.append(col, replyBtn);
+
+      // Táctil: tocar muestra el botón, deslizar a la derecha responde
+      let sx = 0, sy = 0;
+      row.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+      row.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0];
+        const dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
+        if (dx > 60 && dy < 35) { setReplyTarget(chatMsgIndex[id]); }
+      }, { passive: true });
+      row.addEventListener('click', () => {
+        if (window.matchMedia('(hover: none)').matches) {
+          const was = row.classList.contains('show-actions');
+          chatMessages.querySelectorAll('.show-actions').forEach(r => r.classList.remove('show-actions'));
+          if (!was) row.classList.add('show-actions');
+        }
+      });
+
+      chatMessages.appendChild(row);
+      if (own || nearBottom) chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
     function getCleanTitle(url, type) {
@@ -5140,6 +5480,89 @@
     if (currentRoomId) {
       btnUsersToggle.style.display = 'flex';
     }
+
+    // ==========================================
+    // WAKE LOCK, TECLADO MÓVIL, PANTALLA DE CARGA, SALA NO ENCONTRADA
+    // ==========================================
+    let wakeLockSentinel = null;
+    let wantWakeLock = false;
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator) || wakeLockSentinel || document.visibilityState !== 'visible') return;
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+      } catch (err) { wakeLockSentinel = null; }
+    }
+    function releaseWakeLock() {
+      if (wakeLockSentinel) { try { wakeLockSentinel.release(); } catch (err) {} wakeLockSentinel = null; }
+    }
+    function updateWakeLock(playing) {
+      wantWakeLock = !!playing;
+      if (wantWakeLock) requestWakeLock(); else releaseWakeLock();
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wantWakeLock) requestWakeLock();
+    });
+
+    (function setupViewportAndKeyboard() {
+      const vv = window.visualViewport;
+      const applyVV = () => {
+        if (vv) document.documentElement.style.setProperty('--vvh', vv.height + 'px');
+        if (document.activeElement === chatInput) {
+          chatInput.scrollIntoView({ block: 'nearest' });
+        }
+      };
+      if (vv) {
+        vv.addEventListener('resize', applyVV);
+        vv.addEventListener('scroll', applyVV);
+        applyVV();
+      }
+      chatInput.addEventListener('focus', () => {
+        if (window.matchMedia('(max-width: 868px)').matches || 'ontouchstart' in window) {
+          setTimeout(() => chatInput.scrollIntoView({ block: 'nearest' }), 300);
+        }
+      });
+    })();
+
+    (function setupLoadingOverlay() {
+      const overlay = document.getElementById('loading-overlay');
+      const statusEl = document.getElementById('loading-status');
+      if (!overlay) return;
+      const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
+      let done = false;
+      const hide = () => {
+        if (done) return;
+        done = true;
+        overlay.classList.add('hidden');
+        setTimeout(() => overlay.remove(), 700);
+      };
+      if (!socket) { hide(); return; }
+      const wakeTimer = setTimeout(() => { if (!done && !socket.connected) setStatus('Despertando servidor...'); }, 3000);
+      const onConnected = () => {
+        clearTimeout(wakeTimer);
+        if (currentRoomId) setStatus('Sincronizando sala...');
+      };
+      if (socket.connected) onConnected();
+      socket.on('connect', onConnected);
+      socket.on('connect_error', () => { if (!done) setStatus('Despertando servidor...'); });
+      if (currentRoomId) {
+        socket.on('sync-state', hide);
+        socket.on('room-not-found', hide);
+      } else {
+        socket.on('rooms-list-updated', hide);
+      }
+      // Seguro de último recurso
+      setTimeout(() => { if (!done && socket.connected) hide(); }, 15000);
+    })();
+
+    if (socket) {
+      socket.on('room-not-found', () => {
+        roomNotFound = true;
+        stopHostHeartbeat();
+        document.getElementById('room-not-found').classList.add('show');
+      });
+    }
+    document.getElementById('btn-rnf-home').addEventListener('click', () => { window.location.href = '/'; });
 
   </script>
   <div id="discreet-toast" class="discreet-toast"></div>

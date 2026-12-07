@@ -37,7 +37,7 @@ mdspectra-app/
 | :--- | :--- | :--- |
 | `get-rooms` | Client ➔ Server | Requests active rooms list. |
 | `rooms-list-updated` | Server ➔ Client | Sends updated list of rooms `[{ id, name, usersCount, videoTitle, videoThumbnail, sourceType }]`. |
-| `join-room` | Client ➔ Server | `{ roomId, username, roomName }`. Joins a room socket channel. |
+| `join-room` | Client ➔ Server | `{ roomId, username, roomName, isCreator }`. Joins a room; if the room does not exist and `!isCreator`, server emits `room-not-found { roomId }`. |
 | `sync-state` | Server ➔ Client | `{ roomName, videoSource, videoTitle, videoThumbnail, sourceType, currentTime, isPlaying, queue, hostId, isHost }`. Initial state for joiners. |
 | `room-users-update` | Server ➔ Client | Sends updated list of users in the room `[{ socketId, username, isHost }]`. |
 | `users-updated` | Server ➔ Client | Alias broadcast of user list for client synchronization. |
@@ -64,8 +64,8 @@ mdspectra-app/
 ### D. Chat & Reactions
 | Event Name | Direction | Payload / Description |
 | :--- | :--- | :--- |
-| `send-message` | Client ➔ Server | `string` message body. Broadcasts text chat. |
-| `chat-message` | Server ➔ Client | `{ user, text }`. |
+| `send-message` | Client ➔ Server | `{ text, replyTo?: { id, username, text } }` (a plain string is still accepted). |
+| `chat-message` | Server ➔ Client | `{ id, user, text, ts, replyTo? }`. |
 | `send-reaction` | Client ➔ Server | `string` emoji character. |
 | `new-reaction` | Server ➔ Client | `{ emoji, id }`. Triggers floating UI animation over player. |
 

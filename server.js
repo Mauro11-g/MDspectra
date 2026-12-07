@@ -911,8 +911,12 @@ io.on('connection', (socket) => {
   });
 
   // 2. Unirse a una sala específica
-  socket.on('join-room', ({ roomId, username, roomName }) => {
+  socket.on('join-room', ({ roomId, username, roomName, isCreator } = {}) => {
     if (!roomId) return;
+    if (!rooms[roomId] && !isCreator) {
+      socket.emit('room-not-found', { roomId });
+      return;
+    }
     socket.join(roomId);
     socket.data = { roomId, username };
 
@@ -988,6 +992,7 @@ io.on('connection', (socket) => {
 
     if (!alreadyInRoom && !isSilentReconnect) {
       io.to(roomId).emit('chat-message', {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         user: 'Sistema',
         text: `${username} ingresó a la sala.`
       });
@@ -1056,6 +1061,7 @@ io.on('connection', (socket) => {
     const publicQueue = rooms[roomId].queue.map(({ driveAccessToken, accessToken: _tok, ...rest }) => rest);
     io.to(roomId).emit('queue-updated', publicQueue);
     io.to(roomId).emit('chat-message', {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       user: 'Sistema',
       text: `${socket.data?.username || 'Un usuario'} agregó a la cola: "${item.title}"`
     });
@@ -1195,10 +1201,18 @@ io.on('connection', (socket) => {
   });
 
   // 8. Chat
-  socket.on('send-message', (text) => {
-    const { roomId, username } = socket.data;
+  socket.on('send-message', (payload) => {
+    const { roomId, username } = socket.data || {};
     if (!roomId) return;
-    io.to(roomId).emit('chat-message', { user: username, text });
+    const isObj = payload && typeof payload === 'object';
+    const text = String(isObj ? payload.text : payload || '').slice(0, 2000);
+    if (!text.trim()) return;
+    const msg = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user: username, text, ts: Date.now() };
+    const r = isObj ? payload.replyTo : null;
+    if (r && typeof r === 'object') {
+      msg.replyTo = { id: String(r.id || '').slice(0, 40), username: String(r.username || '').slice(0, 60), text: String(r.text || '').slice(0, 200) };
+    }
+    io.to(roomId).emit('chat-message', msg);
   });
 
   // 9. Desconexión de usuarios (con margen de tolerancia de 8 segundos para reconexiones en segundo plano)
@@ -1241,6 +1255,7 @@ io.on('connection', (socket) => {
           }
           io.to(roomId).emit('host-changed', { hostId: currentRoom.hostId });
           io.to(roomId).emit('chat-message', {
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
             user: 'Sistema',
             text: `${currentRoom.users[currentRoom.hostId]?.username || 'Un usuario'} es ahora el anfitrión de la sala.`
           });
@@ -1257,6 +1272,7 @@ io.on('connection', (socket) => {
       io.to(roomId).emit('users-updated', userList);
 
       io.to(roomId).emit('chat-message', {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         user: 'Sistema',
         text: `${username || 'Un usuario'} salió de la sala.`
       });
